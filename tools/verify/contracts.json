@@ -28,6 +28,13 @@
     "replace": "axis.value + velocity * fixedDt"
   },
   {
+    "id": "S1-2d",
+    "rule": "음수 방향(양수의 반대쪽)으로 움직일 때도 S1-2b의 각도를 넘지 않는다",
+    "file": "src/control-core.ts",
+    "find": "clamp(axis.value + velocity * fixedDt, bone.limitRad)",
+    "replace": "Math.min(bone.limitRad, axis.value + velocity * fixedDt)"
+  },
+  {
     "id": "S1-2c",
     "rule": "NaN이나 Infinity인 각도는 0(정면)으로 보고 계산한다",
     "file": "src/control-core.ts",
