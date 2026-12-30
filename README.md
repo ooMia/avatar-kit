@@ -49,13 +49,14 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | `modification`, `redistribution` | `"allow"`나 `"disallow"`. 모르면 통과하지 못한다 |
 | `credit_required` | `true`면 `credit`, `false`면 `license_evidence_ref`(확인 기록의 번호)가 필요하다 |
 | `third_party_parts` | 부품 목록. 없으면 `[]` |
-| `other_license` | 모델에 `otherLicenseUrl`이 있을 때 `{ "url", "checked_on" }` |
+| `other_license` | 모델에 `otherLicenseUrl`이 있을 때 `{ "url", "checked_on", "restrictions" }`. `restrictions`는 약관이 금지한 일의 목록이고 없으면 `[]` |
 
 `license_evidence_ref`는 고지에 나가지 않지만 매니페스트에는 남는다. 영수증이나 실명이 아니라 번호만 적는다.
 
 ### 이 검사가 알 수 없는 것
 
 - 사람이 약관을 정말 읽었는지. 기록이 있는지만 본다.
+- 앱이 `restrictions`에 적힌 금지 사항을 지키는지. 사람이 읽고 판단한다.
 - 매니페스트의 `redistribution`이 `"disallow"`인 에셋을 웹에 공개해도 되는지. 공개하면 방문자가 파일을 내려받게 되므로 배포 전에 사람이 판단한다.
 - VRM 1.0 모델의 성인·폭력·정치·종교 표현 허용 여부. 읽지 않는다.
 - `assets/` 밖에 둔 파일. 에셋은 이 폴더에만 둔다.

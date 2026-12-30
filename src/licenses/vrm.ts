@@ -1,6 +1,6 @@
 // VRM 1.0 모델 안에 적힌 라이선스를 매니페스트와 맞춰 본다.
 // 값의 뜻: https://github.com/vrm-c/vrm-specification/blob/94e82dd346fa6cf0337c4421728640e5252dd38e/specification/VRMC_vrm-1.0/meta.md
-import { asObject, hasText, partsOf } from './manifest.ts';
+import { asObject, hasText, isKnown, partsOf } from './manifest.ts';
 import type { Json } from './manifest.ts';
 
 const VRM_LICENSE = 'https://vrm.dev/licenses/1.0/';
@@ -53,14 +53,22 @@ function checkClaims(meta: Json, asset: Json): string[] {
  */
 function checkExtraLicenses(meta: Json, asset: Json): string[] {
   const problems: string[] = [];
-  const review = asObject(asset.other_license);
-  if (hasText(meta.otherLicenseUrl) && (review.url !== meta.otherLicenseUrl || !isDate(review.checked_on))) {
-    problems.push(`모델의 otherLicenseUrl(${meta.otherLicenseUrl})을 확인한 기록이 other_license에 없음`);
+  if (hasText(meta.otherLicenseUrl) && !isReviewed(meta.otherLicenseUrl, asObject(asset.other_license))) {
+    problems.push(`모델의 otherLicenseUrl(${meta.otherLicenseUrl})을 확인한 주소, 날짜, 금지 사항이 other_license에 없음`);
   }
   if (hasText(meta.thirdPartyLicenses) && partsOf(asset).length === 0) {
     problems.push('모델에 thirdPartyLicenses가 적혀 있지만 third_party_parts가 비어 있음');
   }
   return problems;
+}
+
+/**
+ * 별도 약관의 확인 기록에 같은 주소, 날짜, 금지 사항 목록이 있는지 본다. 금지 사항이 없으면 []로 적게 한다.
+ * 없으면 모델 안의 정보보다 엄격한 조건을 읽고도 남기지 않아 다음 사람이 모른다. 앱이 그것을 지키는지는 사람이 판단한다.
+ */
+function isReviewed(url: string, review: Json): boolean {
+  const { restrictions } = review;
+  return review.url === url && isDate(review.checked_on) && Array.isArray(restrictions) && restrictions.every(isKnown);
 }
 
 /** "2026-12-30"처럼 달력에 있는 날짜인지 본다. 없으면 "나중에" 같은 글도 확인한 날짜로 센다. */

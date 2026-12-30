@@ -87,7 +87,7 @@
     "id": "S2-1d",
     "rule": "저작자 표시가 필요 없다고 적으면 증빙 번호도 적혀 있어야 한다",
     "file": "src/licenses/manifest.ts",
-    "find": "return hasText(item.license_evidence_ref) ? []",
+    "find": "return isKnown(item.license_evidence_ref) ? []",
     "replace": "return true ? []"
   },
   {
@@ -103,6 +103,13 @@
     "file": "src/licenses/vrm.ts",
     "find": "meta.avatarPermission !== 'everyone'",
     "replace": "meta.avatarPermission === 'onlyAuthor'"
+  },
+  {
+    "id": "S2-1g",
+    "rule": "매니페스트의 출처, 증빙 번호, 고지 칸에 \"unknown\"이라고 적으면 빈칸처럼 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": " && value.trim().toLowerCase() !== 'unknown'",
+    "replace": ""
   },
   {
     "id": "S2-2a",
@@ -148,9 +155,9 @@
   },
   {
     "id": "S2-2g",
-    "rule": "VRM 1.0 모델에 별도 약관 주소가 있으면 같은 주소와 확인한 날짜가 매니페스트에 있어야 한다",
+    "rule": "VRM 1.0 모델에 별도 약관 주소가 있으면 같은 주소, 확인한 날짜, 금지 사항 목록이 매니페스트에 있어야 한다",
     "file": "src/licenses/vrm.ts",
-    "find": "(review.url !== meta.otherLicenseUrl || !isDate(review.checked_on))",
+    "find": "!isReviewed(meta.otherLicenseUrl, asObject(asset.other_license))",
     "replace": "false"
   },
   {

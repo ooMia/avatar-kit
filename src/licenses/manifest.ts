@@ -13,6 +13,11 @@ export function hasText(value: unknown): value is string {
   return typeof value === 'string' && value.trim() !== '';
 }
 
+/** 매니페스트의 글자 칸에 확인한 내용이 있는지 본다. 없으면 "unknown"이라고 적은 칸이 확인한 것으로 넘어간다. */
+export function isKnown(value: unknown): boolean {
+  return hasText(value) && value.trim().toLowerCase() !== 'unknown';
+}
+
 /**
  * 에셋 하나를 본체와 부품으로 나눠 각각 검사하고, 문제를 "이름: 이유"로 모은다.
  * 없으면 본체만 허락받고 부품의 조건은 아무도 확인하지 않게 된다.
@@ -42,7 +47,7 @@ export function partsOf(asset: Json): Json[] {
  */
 function checkTerms(item: Json): string[] {
   const problems: string[] = [];
-  if (!hasText(item.source_url) && !hasText(item.source_tool)) problems.push('source_url이나 source_tool에 출처가 없음');
+  if (!isKnown(item.source_url) && !isKnown(item.source_tool)) problems.push('source_url이나 source_tool에 출처가 없음');
   if (item.commercial_use !== 'allow') problems.push('commercial_use가 "allow"가 아님');
   for (const field of ['modification', 'redistribution']) {
     if (item[field] !== 'allow' && item[field] !== 'disallow') problems.push(`${field}이 "allow"나 "disallow"가 아님`);
@@ -57,7 +62,7 @@ function checkTerms(item: Json): string[] {
 function checkCredit(item: Json): string[] {
   if (item.credit_required === true) return checkCreditFields(asObject(item.credit), item.modification);
   if (item.credit_required !== false) return ['credit_required가 true나 false가 아님'];
-  return hasText(item.license_evidence_ref) ? [] : ['credit_required가 false인데 license_evidence_ref가 없음'];
+  return isKnown(item.license_evidence_ref) ? [] : ['credit_required가 false인데 license_evidence_ref가 없음'];
 }
 
 /**
@@ -65,14 +70,14 @@ function checkCredit(item: Json): string[] {
  * 없으면 빠뜨린 것과 원래 없는 것을 구분하지 못한 채 불완전한 고지가 나간다.
  */
 function checkCreditFields(credit: Json, modification: unknown): string[] {
-  const problems = CREDIT_TEXTS.filter(field => !hasText(credit[field])).map(field => `credit.${field}이 비어 있음`);
+  const problems = CREDIT_TEXTS.filter(field => !isKnown(credit[field])).map(field => `credit.${field}이 비어 있음`);
   for (const field of CREDIT_NOTICES) {
-    if (credit[field] !== null && !hasText(credit[field])) problems.push(`credit.${field}이 없음. 원저작자가 주지 않았다면 null로 적기`);
+    if (credit[field] !== null && !isKnown(credit[field])) problems.push(`credit.${field}이 없음. 원저작자가 주지 않았다면 null로 적기`);
   }
   if (typeof credit.non_affiliation !== 'boolean') problems.push('credit.non_affiliation이 true나 false가 아님');
 
   const changes = credit.modifications;
-  if (!Array.isArray(changes) || !changes.every(hasText)) problems.push('credit.modifications가 바꾼 내용의 목록이 아님');
+  if (!Array.isArray(changes) || !changes.every(isKnown)) problems.push('credit.modifications가 바꾼 내용의 목록이 아님');
   else if (changes.length && modification === 'disallow') problems.push('credit.modifications에 바꾼 내용이 있지만 수정이 허락되지 않음');
   return problems;
 }
