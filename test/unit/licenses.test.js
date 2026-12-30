@@ -148,6 +148,23 @@ test('a CC license must use its standard name and matching address', () => {
   }
 });
 
+// SPDX v3.29.0 · https://github.com/spdx/license-list-data/blob/v3.29.0/json/licenses.json (2026-12-30)
+test('CC identifiers must exist in the supported SPDX list', () => {
+  for (const [id, path] of [['CC-BY-9.9', 'by/9.9/'], ['CC-BY-4.0-US', 'by/4.0/us/']]) {
+    assertRejected(withCC(id, CC + '/' + path), /표준 이름/);
+  }
+});
+
+test('a CC address must select the declared jurisdiction and license', () => {
+  for (const suffix of ['de/', 'de/legalcode', '../../by-nc/4.0/', 'other']) {
+    assertRejected(withCC('CC-BY-3.0', CC + '/by/3.0/' + suffix), /표준 이름/);
+  }
+  for (const suffix of ['', 'legalcode', 'deed.ko', 'legalcode.de#s3']) {
+    const item = withCC('CC-BY-3.0-DE', CC + '/by/3.0/de/' + suffix);
+    assert.deepEqual(checkAsset(withBody(item)), []);
+  }
+});
+
 test('a CC license that asks for credit cannot be recorded as needing none', () => {
   assertRejected({ ...noCreditHat, license: 'CC-BY-4.0', license_url: `${CC}/by/4.0/` }, /저작자 표시/);
   for (const item of bothWays('CC0-1.0', 'https://creativecommons.org/publicdomain/zero/1.0/')) assert.deepEqual(checkAsset(withBody(item)), []);
