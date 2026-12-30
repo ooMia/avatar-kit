@@ -33,6 +33,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | `manifest.ts` | 본체와 부품마다 적힌 출처와 허락 범위를 본다 | "모름"인 에셋이 허락받은 것처럼 섞인다 |
 | `glb.ts` | 모델 파일에서 설명(JSON)을 꺼낸다 | 파일 이름을 믿어야 한다 |
 | `vrm.ts` | 모델 안에 적힌 라이선스를 매니페스트와 맞춰 본다 | 잘못 옮겨 적은 허락을 그대로 믿는다 |
+| `built-app.ts` | 완성된 앱에 기록 없는 파일이 있는지 본다 | `assets/` 밖에 둔 에셋이 앱에 들어간다 |
 | `notice.ts` | 공개할 칸만 골라 고지를 만든다 | 저작자가 빠지거나 비공개 칸이 공개된다 |
 
 ### 에셋을 추가하는 방법
@@ -45,6 +46,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | --- | --- |
 | `asset_id`, `file`, `sha256` | 이름, `assets/`부터의 경로, 파일 해시. 부품은 `name`만 적는다 |
 | `source_url` 또는 `source_tool` | 받은 곳이나 만든 도구 |
+| `license`, `license_url` | 라이선스 이름과 웹 주소. CC는 `CC-BY-4.0`처럼 [SPDX v3.29.0](https://github.com/spdx/license-list-data/blob/v3.29.0/json/licenses.json)의 CC BY 계열 또는 CC0-1.0 이름과 판본·지역이 일치하는 creativecommons.org 주소(기본 주소, deed 또는 legalcode 번역 포함)로 적는다. `credit_required`가 `true`면 `credit` 안에 적는다. VRM 모델의 주소는 `https://vrm.dev/licenses/1.0/`이다 |
 | `commercial_use` | `"allow"`만 통과한다 |
 | `modification`, `redistribution` | `"allow"`나 `"disallow"`. 모르면 통과하지 못한다 |
 | `modifications` | 우리가 바꾼 내용의 목록. 바꾸지 않았으면 `[]`. 고지에도 나간다 |
@@ -60,7 +62,9 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 - 앱이 `restrictions`에 적힌 금지 사항을 지키는지. 사람이 읽고 판단한다.
 - 매니페스트의 `redistribution`이 `"disallow"`인 에셋을 웹에 공개해도 되는지. 공개하면 방문자가 파일을 내려받게 되므로 배포 전에 사람이 판단한다.
 - VRM 1.0 모델의 성인·폭력·정치·종교 표현 허용 여부. 읽지 않는다.
-- `assets/` 밖에 둔 파일. 에셋은 이 폴더에만 둔다. `public/`에 넣은 파일은 거절하지만, `src/`처럼 다른 곳에 두고 화면 코드에서 불러온 파일은 알아채지 못한다.
+- 코드 안에 글자로 심은 에셋(`data:` 주소, `?inline`)과 인터넷 주소에서 바로 불러오는 에셋. 에셋은 `assets/`에 파일로 둔다.
+- CC가 아닌 라이선스가 상업 이용이나 수정을 금지하는지. CC는 이름의 `NC`, `ND`, `BY`를 기록과 맞춰 본다. 이름과 주소 어디에도 CC라는 표시가 없으면 알 수 없다.
+- 주소가 실제로 열리는지. 웹 주소 모양인지만 본다.
 - 직접 만든 모델인지. `avatarPermission`이 `onlyAuthor`이면 본인이 만들었어도 거절한다.
 
 ## 앱 빌드
@@ -77,6 +81,8 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 개발 서버와 빌드는 시작하기 전에 `node --run licenses`와 같은 검사를 스스로 실행한다(`src/licenses/vite-gate.ts`). 문제가 있으면 이유를 보여 주고 종료 코드 1로 끝난다. 빌드는 지난번에 만든 `dist/`도 먼저 지우므로, 실패한 뒤 옛 앱을 배포하는 일이 없다. 검사를 `package.json`의 명령이 아니라 Vite 설정에 넣어서 `vite build`를 바로 실행해도 걸린다.
 
 개발 서버를 켜 둔 채 `assets/`를 바꾸면 다시 검사하지 않는다. 서버를 다시 켜거나 빌드할 때 검사한다. 켜 둔 채 다시 빌드하는 `vite build --watch`는 같은 이유로 거절한다.
+
+빌드는 끝난 뒤 `dist/`도 확인한다. Vite가 만든 코드와 고지가 아닌 파일은 내용이 매니페스트에 기록된 에셋과 같아야 하고, 아니면 `dist/`를 지우고 실패한다. `src/`에 둔 이미지를 화면에서 불러온 경우가 여기서 걸린다. 이미지 이름을 `hat.js`로 바꿔도 걸린다. 개발 서버는 이 확인을 하지 않는다. 빌드 정보(`--manifest`)와 소스맵도 기록 없는 파일이라 실패한다. 필요해지면 그때 허용할지 정한다. 작은 파일도 코드에 심지 않고 파일로 남기며, 결과는 항상 `dist/`에 만든다.
 
 ## PR 검사
 

@@ -91,6 +91,58 @@ test('a file put straight into public never reaches the app', t => {
   assert.equal(existsSync(join(root, 'dist')), false);
 });
 
+test('a file loaded from outside assets needs a record before it can be in the app', t => {
+  const uses = {
+    html: root => writeFileSync(join(root, 'index.html'), '<img src="/src/hat.png">'),
+    css: root => {
+      writeFileSync(join(root, 'src/app.css'), 'body { background: url("./hat.png") }');
+      writeFileSync(join(root, 'index.html'), '<link rel="stylesheet" href="/src/app.css">');
+    },
+    js: root => {
+      writeFileSync(join(root, 'src/app.js'), 'document.title = new URL("./hat.png", import.meta.url)');
+      writeFileSync(join(root, 'index.html'), '<script type="module" src="/src/app.js"></script>');
+    },
+  };
+  for (const [kind, use] of Object.entries(uses)) {
+    const root = copyApp(t);
+    use(root);
+    writeFileSync(join(root, 'src/hat.png'), 'png');
+    // 작은 파일을 코드에 심거나 다른 폴더에 만들라고 해도 검사를 피하지 못해야 한다.
+    const { status, output } = run(root, VITE, 'build', '--assetsInlineLimit', '100000', '--outDir', 'other');
+    assert.equal(status, 1, `${kind}: ${output}`);
+    assert.match(output, /dist\/assets\/hat-.*\.png/);
+    for (const dir of ['dist', 'other']) assert.equal(existsSync(join(root, dir)), false);
+
+    listHat(root); // 같은 내용의 파일을 assets/에 넣고 기록한다.
+    const recorded = run(root, '--run', 'build');
+    assert.equal(recorded.status, 0, `${kind}: ${recorded.output}`);
+  }
+});
+
+test('an image renamed to look like code needs a record too', t => {
+  for (const name of ['hat.js', 'hat.css', 'hat.html']) {
+    const root = copyApp(t);
+    writeFileSync(join(root, 'src', name), 'png');
+    writeFileSync(join(root, 'index.html'), `<img src="/src/${name}">`);
+    const { status, output } = run(root, '--run', 'build');
+    assert.equal(status, 1, `${name}: ${output}`);
+    assert.match(output, /dist\/assets\/hat-/);
+    assert.equal(existsSync(join(root, 'dist')), false);
+  }
+});
+
+test('code made by Vite needs no record', t => {
+  const root = copyApp(t);
+  writeFileSync(join(root, 'index.html'), '<link rel="stylesheet" href="/src/app.css"><script type="module" src="/src/app.ts"></script>');
+  writeFileSync(join(root, 'src/app.css'), 'h1 { color: red }');
+  writeFileSync(join(root, 'src/app.ts'), 'import("./later.ts").then(({ name }) => console.log(name as string));');
+  writeFileSync(join(root, 'src/later.ts'), 'import "./later.css"; export const name: string = "later";');
+  writeFileSync(join(root, 'src/later.css'), 'p { color: blue }');
+  const { status, output } = run(root, '--run', 'build');
+  assert.equal(status, 0, output);
+  assert.match(output, /later-.*\.css/);
+});
+
 test('vite build --watch is refused', t => {
   const { status, output } = run(copyApp(t), VITE, 'build', '--watch');
   assert.equal(status, 1, output);

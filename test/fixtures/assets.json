@@ -13,6 +13,8 @@
     "modification": "allow",
     "redistribution": "allow",
     "modifications": [],
+    "license": "VRM Public License 1.0",
+    "license_url": "https://vrm.dev/licenses/1.0/",
     "credit_required": false,
     "license_evidence_ref": "PRIVATE-TERMS-1",
     "third_party_parts": []
