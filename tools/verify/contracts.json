@@ -87,8 +87,8 @@
     "id": "S2-1d",
     "rule": "저작자 표시가 필요 없다고 적으면 증빙 번호도 적혀 있어야 한다",
     "file": "src/licenses/manifest.ts",
-    "find": "['license', 'license_url', 'license_evidence_ref']",
-    "replace": "['license', 'license_url']"
+    "find": "['license', 'license_evidence_ref'].filter",
+    "replace": "['license'].filter"
   },
   {
     "id": "S2-1e",
@@ -134,24 +134,45 @@
   },
   {
     "id": "S2-1k",
-    "rule": "저작자 표시가 필요 없는 에셋도 라이선스 이름과 주소가 없거나 unknown이면 거절한다",
+    "rule": "저작자 표시가 필요 없는 에셋도 라이선스 이름이 없거나 unknown이면 거절한다",
     "file": "src/licenses/manifest.ts",
-    "find": "['license', 'license_url', 'license_evidence_ref']",
-    "replace": "['license_evidence_ref']"
+    "find": "['license', 'license_evidence_ref'].filter",
+    "replace": "['license_evidence_ref'].filter"
+  },
+  {
+    "id": "S2-1l",
+    "rule": "저작자 표시가 필요 없는 에셋의 라이선스 주소는 웹 주소 모양이어야 한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "isWebAddress(item.license_url) ? problems",
+    "replace": "true ? problems"
   },
   {
     "id": "S2-4a",
     "rule": "상업 이용을 금지하는 CC 라이선스(NC)에 상업 이용 허용이라고 적으면 거절한다",
     "file": "src/licenses/manifest.ts",
-    "find": "item.commercial_use === 'allow' && ",
-    "replace": "false && "
+    "find": " && item.commercial_use === 'allow'",
+    "replace": " && false"
   },
   {
     "id": "S2-4b",
     "rule": "수정본 배포를 금지하는 CC 라이선스(ND)에 바꾼 내용을 적으면 거절한다",
     "file": "src/licenses/manifest.ts",
-    "find": "hasChanges(item) && ",
-    "replace": "false && "
+    "find": "license.includes('-ND') && hasChanges(item)",
+    "replace": "false"
+  },
+  {
+    "id": "S2-4c",
+    "rule": "CC 라이선스는 표준 이름과 그에 맞는 주소로만 받는다",
+    "file": "src/licenses/manifest.ts",
+    "find": "!address || !license_url.startsWith(address)",
+    "replace": "false"
+  },
+  {
+    "id": "S2-4d",
+    "rule": "저작자 표시를 요구하는 CC 라이선스(BY)에 표시가 필요 없다고 적으면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "license.includes('-BY') && item.credit_required === false",
+    "replace": "false"
   },
   {
     "id": "S2-2a",
@@ -309,7 +330,7 @@
   },
   {
     "id": "S3-1f",
-    "rule": "완성된 앱에 매니페스트에 없는 파일이 있으면 앱을 지우고 빌드가 실패한다. html, js, css와 고지 두 개는 뺀다",
+    "rule": "완성된 앱에 매니페스트에 없는 파일이 있으면 앱을 지우고 빌드가 실패한다. Vite가 만든 코드와 고지 두 개는 뺀다",
     "file": "src/licenses/built-app.ts",
     "find": "!recorded.has(sha256(readFileSync(join(root, 'dist', file))))",
     "replace": "false"
@@ -320,6 +341,20 @@
     "file": "src/licenses/vite-gate.ts",
     "find": "return { build: { assetsInlineLimit: 0, outDir: 'dist' } };",
     "replace": "return {};"
+  },
+  {
+    "id": "S3-1h",
+    "rule": "이름만 코드처럼 바꾼 파일은 코드로 보지 않는다",
+    "file": "src/licenses/built-app.ts",
+    "find": "!isMadeCode(file, bundle[file])",
+    "replace": "!/\\.(html|js|css)$/.test(file)"
+  },
+  {
+    "id": "S3-1i",
+    "rule": "완성된 앱을 검사하지 못하면 앱을 지운다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "        // 검사가 도중에 멈춘 경우에도 지운다. 확인하지 못한 앱이 남으면 배포할 수 있다.\n        rmSync(join(root, 'dist'), { recursive: true, force: true });\n",
+    "replace": ""
   },
   {
     "id": "S3-2a",

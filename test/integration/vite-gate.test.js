@@ -64,6 +64,7 @@ function finish(t, files, recorded = [], bundle = {}) {
   const root = makeProject(t);
   const manifest = recorded.map(text => ({ sha256: createHash('sha256').update(text).digest('hex') }));
   writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify(manifest));
+  rmSync(join(root, 'dist/old.js')); // 빌드를 시작할 때 이미 지워진다
   mkdirSync(join(root, 'dist/licenses'), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'dist', name), text);
   return { root, check: () => licenseGate(root).writeBundle({}, bundle) };

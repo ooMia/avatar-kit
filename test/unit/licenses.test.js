@@ -103,7 +103,7 @@ test('the license must be known even when no credit is needed', () => {
   for (const field of ['license', 'license_url']) {
     for (const value of ['', 'unknown', null, undefined]) {
       // 본체의 칸이 부품을 채워 주지 않는지도 assertRejected가 함께 본다.
-      assertRejected({ ...noCreditHat, [field]: value }, new RegExp(`false인데 ${field}이`));
+      assertRejected({ ...noCreditHat, [field]: value }, new RegExp(`false인데 ${field}`));
     }
   }
 });

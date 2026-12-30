@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildNotices } from './build.ts';
 import { checkBuiltApp } from './built-app.ts';
+import type { Output } from './built-app.ts';
 
 /**
  * Vite가 앱을 만들거나 개발 서버를 열기 전에 라이선스를 검사하고, 앱을 만든 뒤에는 들어간 파일을 다시 본다. 문제가 있으면 오류를 던진다.
@@ -23,12 +24,16 @@ export function licenseGate(root: string) {
       // 작은 이미지를 코드 안에 글자로 심으면 완성된 앱에서 찾을 수 없으므로 모두 파일로 남긴다. 검사하는 dist/ 밖에 만들지도 못하게 한다.
       return { build: { assetsInlineLimit: 0, outDir: 'dist' } };
     },
-    // 앱 파일을 모두 쓴 뒤에 Vite가 부른다.
-    writeBundle(): void {
-      const problems = checkBuiltApp(root);
-      if (!problems.length) return;
-      rmSync(join(root, 'dist'), { recursive: true, force: true });
-      throw new Error(['라이선스 기록이 없는 파일이 있어 만든 앱을 지웠습니다.', ...problems].join('\n- '));
+    // 앱 파일을 모두 쓴 뒤에 Vite가 만든 파일 목록과 함께 부른다.
+    writeBundle(_options: unknown, bundle: Record<string, Output>): void {
+      try {
+        const problems = checkBuiltApp(root, bundle);
+        if (problems.length) throw new Error(['라이선스 기록이 없는 파일이 있어 만든 앱을 지웠습니다.', ...problems].join('\n- '));
+      } catch (error) {
+        // 검사가 도중에 멈춘 경우에도 지운다. 확인하지 못한 앱이 남으면 배포할 수 있다.
+        rmSync(join(root, 'dist'), { recursive: true, force: true });
+        throw error;
+      }
     },
   };
 }

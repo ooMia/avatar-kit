@@ -1,6 +1,7 @@
 export type Json = Record<string, unknown>;
 
-const CREDIT_TEXTS = ['title', 'author', 'source_url', 'license', 'license_url', 'attribution_text'];
+const CREDIT_TEXTS = ['title', 'author', 'license', 'attribution_text'];
+const CREDIT_ADDRESSES = ['source_url', 'license_url'];
 const CREDIT_NOTICES = ['copyright_notice', 'disclaimer_notice'];
 
 /** 객체가 아닌 값은 빈 객체로 본다. 없으면 빈칸이 섞인 목록에서 이유를 말하지 못하고 멈춘다. */
@@ -16,6 +17,11 @@ export function hasText(value: unknown): value is string {
 /** 매니페스트의 글자 칸에 확인한 내용이 있는지 본다. 없으면 "unknown"이라고 적은 칸이 확인한 것으로 넘어간다. */
 export function isKnown(value: unknown): value is string {
   return hasText(value) && value.trim().toLowerCase() !== 'unknown';
+}
+
+/** 웹 주소 모양인지 본다. 접속해 보지는 않는다. 없으면 "나중에 확인" 같은 글이 주소로 고지에 나간다. */
+function isWebAddress(value: unknown): value is string {
+  return hasText(value) && /^https?:\/\/\S+$/.test(value) && URL.canParse(value);
 }
 
 /**
@@ -54,7 +60,7 @@ export function partsOf(asset: Json): Json[] {
  */
 function checkTerms(item: Json): string[] {
   const problems: string[] = [];
-  if (!isKnown(item.source_url) && !isKnown(item.source_tool)) problems.push('source_url이나 source_tool에 출처가 없음');
+  if (!isWebAddress(item.source_url) && !isKnown(item.source_tool)) problems.push('source_url(웹 주소)이나 source_tool에 출처가 없음');
   if (item.commercial_use !== 'allow') problems.push('commercial_use가 "allow"가 아님');
   for (const field of ['modification', 'redistribution']) {
     if (item[field] !== 'allow' && item[field] !== 'disallow') problems.push(`${field}이 "allow"나 "disallow"가 아님`);
@@ -79,9 +85,8 @@ function checkChanges(item: Json): string[] {
 function checkCredit(item: Json): string[] {
   if (item.credit_required === true) return checkCreditFields(asObject(item.credit));
   if (item.credit_required !== false) return ['credit_required가 true나 false가 아님'];
-  return ['license', 'license_url', 'license_evidence_ref']
-    .filter(field => !isKnown(item[field]))
-    .map(field => `credit_required가 false인데 ${field}이 없음`);
+  const problems = ['license', 'license_evidence_ref'].filter(field => !isKnown(item[field])).map(field => `credit_required가 false인데 ${field}이 없음`);
+  return isWebAddress(item.license_url) ? problems : [...problems, 'credit_required가 false인데 license_url이 웹 주소가 아님'];
 }
 
 /** 라이선스 이름과 주소를 적은 곳. 고지에 나갈 에셋은 credit 안에, 나머지는 바로 적는다. */
@@ -90,21 +95,34 @@ export function licenseOf(item: Json): Json {
 }
 
 /**
- * CC 라이선스의 금지 표시(NC는 상업 이용, ND는 수정본 배포)와 우리 기록이 어긋나는지 본다.
+ * CC 라이선스가 금지하거나 요구하는 것과 우리 기록이 어긋나는지 본다. NC는 상업 이용 금지, ND는 수정본 배포 금지, BY는 저작자 표시다.
  * 없으면 이름에 "상업 불가"라고 적힌 에셋도 commercial_use를 잘못 적으면 통과한다. CC가 아닌 라이선스는 사람이 읽는다.
  */
 function checkCreativeCommons(item: Json): string[] {
   const { license, license_url } = licenseOf(item);
-  const text = `${license} ${license_url}`;
-  if (!/(?<![a-z])cc(?![a-z])|creative ?commons/i.test(text)) return [];
+  if (!isKnown(license) || !isWebAddress(license_url)) return []; // 빠진 칸은 다른 검사가 알려 준다.
+  if (!/(?<![a-z])cc(?![a-z])|(?<![a-z])ccby|creative[\s_-]*commons/i.test(`${license} ${license_url}`)) return [];
+
+  const address = ccAddress(license);
+  if (!address || !license_url.startsWith(address)) {
+    return ['CC 라이선스는 "CC-BY-4.0" 같은 표준 이름과 그에 맞는 creativecommons.org 주소로 적기'];
+  }
   const problems: string[] = [];
-  if (item.commercial_use === 'allow' && /(?<![a-z])nc(?![a-z])|non-?commercial/i.test(text)) {
-    problems.push('commercial_use는 "allow"인데 라이선스가 상업 이용을 금지함(NC)');
-  }
-  if (hasChanges(item) && /(?<![a-z])nd(?![a-z])|no-?deriv/i.test(text)) {
-    problems.push('바꾼 내용이 있는데 라이선스가 수정본 배포를 금지함(ND)');
-  }
+  if (license.includes('-NC') && item.commercial_use === 'allow') problems.push('commercial_use는 "allow"인데 라이선스가 상업 이용을 금지함(NC)');
+  if (license.includes('-ND') && hasChanges(item)) problems.push('바꾼 내용이 있는데 라이선스가 수정본 배포를 금지함(ND)');
+  if (license.includes('-BY') && item.credit_required === false) problems.push('credit_required가 false인데 라이선스가 저작자 표시를 요구함(BY)');
   return problems;
+}
+
+/**
+ * CC 표준 이름(SPDX)에 맞는 공식 주소. 표준 이름이 아니면 undefined다.
+ * 없으면 "CC BY Non Commercial"처럼 풀어 쓴 이름에서 금지 표시를 놓친다. 예: CC-BY-NC-2.0-UK → …/licenses/by-nc/2.0/uk/
+ */
+function ccAddress(license: string): string | undefined {
+  if (license === 'CC0-1.0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
+  const [, kind, version, region] = license.match(/^CC-(BY(?:-NC)?(?:-SA|-ND)?)-(\d\.\d)(-[A-Z]{2,3})?$/) ?? [];
+  if (!kind) return undefined;
+  return `https://creativecommons.org/licenses/${kind.toLowerCase()}/${version}/${region ? `${region.slice(1).toLowerCase()}/` : ''}`;
 }
 
 /** 우리가 바꾼 내용이 하나라도 적혀 있는지 본다. */
@@ -118,6 +136,9 @@ export function hasChanges(item: Json): boolean {
  */
 function checkCreditFields(credit: Json): string[] {
   const problems = CREDIT_TEXTS.filter(field => !isKnown(credit[field])).map(field => `credit.${field}이 비어 있음`);
+  for (const field of CREDIT_ADDRESSES) {
+    if (!isWebAddress(credit[field])) problems.push(`credit.${field}이 웹 주소가 아님`);
+  }
   for (const field of CREDIT_NOTICES) {
     if (credit[field] !== null && !isKnown(credit[field])) problems.push(`credit.${field}이 없음. 원저작자가 주지 않았다면 null로 적기`);
   }

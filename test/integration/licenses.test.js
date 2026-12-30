@@ -13,7 +13,7 @@ import { buildNotices } from '../../src/licenses/build.ts';
 const readFixture = name => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
 const { creditNotNeeded, creditNeeded } = readFixture('assets.json');
 /** 저작자 표시가 필요한 모델의 기록. 라이선스 주소는 모델에 적힌 것과 같다. */
-const creditedModel = { ...creditNeeded, credit: { ...creditNeeded.credit, license_url: creditNotNeeded.license_url } };
+const creditedModel = { ...creditNeeded, credit: { ...creditNeeded.credit, license: creditNotNeeded.license, license_url: creditNotNeeded.license_url } };
 const real = readFixture('vrm-extensions.json');
 const CLI = join(import.meta.dirname, '../../src/licenses/cli.ts');
 
