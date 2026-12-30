@@ -1,0 +1,1 @@
+{"testRunner":"command","commandRunner":{"command":"node --test test/control.test.js"},"coverageAnalysis":"off","mutate":["src/control-core.ts:97-111"],"incremental":true,"concurrency":2,"reporters":["json","clear-text"]}

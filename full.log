@@ -1,0 +1,3 @@
+10:04:00 (11894) INFO Instrumenter Instrumented 1 source file(s) with 122 mutant(s)
+10:04:01 (11894) INFO DryRunExecutor Initial test run succeeded. Ran 1 tests in 0 seconds (net 477 ms, overhead 3 ms).
+All files        |  99.18 |   99.18 |      119 |         2 |          1 |        0 |        0 |

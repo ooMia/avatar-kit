@@ -1,0 +1,4 @@
+10:04:33 (13643) INFO Instrumenter Instrumented 1 source file(s) with 14 mutant(s)
+10:04:34 (13643) INFO DryRunExecutor Initial test run succeeded. Ran 1 tests in 0 seconds (net 576 ms, overhead 12 ms).
+	Result:		0 of 14 mutant result(s) are reused.
+All files        |  85.71 |   85.71 |       12 |         0 |          2 |        0 |        0 |

@@ -1,0 +1,15 @@
+line	operator	status
+97	BlockStatement	Killed
+99	ArrowFunction	Killed
+99	MethodExpression	Killed
+99	MethodExpression	Killed
+100	BlockStatement	Killed
+102	ConditionalExpression	Killed
+102	ConditionalExpression	Killed
+102	EqualityOperator	Killed
+102	EqualityOperator	Killed
+106	ConditionalExpression	Killed
+106	ConditionalExpression	Killed
+106	AssignmentOperator	Killed
+107	BlockStatement	Killed
+108	LogicalOperator	Killed
