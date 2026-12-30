@@ -11,7 +11,7 @@
     "test": "node --test",
     "verify": "node --disable-warning=ExperimentalWarning tools/verify/verify.js",
     "licenses": "node src/licenses/cli.ts",
-    "check:app": "node --test tools/app/check-gate.js"
+    "check:app": "node --test --test-timeout=60000 tools/app/check-gate.js"
   },
   "devDependencies": {
     "vite": "8.4.6"

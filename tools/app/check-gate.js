@@ -65,13 +65,24 @@ test('a license problem keeps the dev server from starting', t => {
 });
 
 test('the dev server opens and serves the notices when every asset passes', async t => {
-  const server = spawn(process.execPath, [VITE, '--host', '127.0.0.1', '--port', '0'], { cwd: copyApp(t), stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => new Promise(done => { server.once('close', done); server.kill(); }));
+  let server;
+  // 폴더를 지우기 전에 서버부터 끝낸다. Windows는 실행 중인 프로그램이 쓰는 폴더를 지우지 못한다.
+  t.after(() => stop(server));
+  server = spawn(process.execPath, [VITE, '--host', '127.0.0.1', '--port', '0'], { cwd: copyApp(t), stdio: ['ignore', 'pipe', 'inherit'] });
   const address = await findAddress(server);
   const response = await fetch(new URL('/licenses/credits.json', address));
   assert.equal(response.status, 200);
   assert.equal(Array.isArray(await response.json()), true);
 });
+
+/** 서버를 끝내고 정말 끝날 때까지 기다린다. 없으면 시험이 끝나도 서버가 남아 CI가 멈춘다. */
+function stop(server) {
+  if (server.exitCode !== null) return;
+  return new Promise(done => {
+    server.once('close', done);
+    server.kill();
+  });
+}
 
 /** 서버가 화면에 적는 주소를 기다린다. 먼저 끝나 버리면 바로 실패한다. */
 function findAddress(server) {
