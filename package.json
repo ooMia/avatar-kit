@@ -1,1 +1,1 @@
-{"private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test"}}
+{"private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test","check:pr":"node --disable-warning=ExperimentalWarning tools/pr-checks/cli.mjs"}}

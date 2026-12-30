@@ -1,0 +1,11 @@
+{
+  "testRunner": "tap",
+  "plugins": ["./tools/stryker/node_modules/@stryker-mutator/tap-runner/dist/src/index.js"],
+  "tap": { "testFiles": ["test/**/*.test.{js,mjs,cjs,ts,mts,cts}"] },
+  "mutate": ["src/**/*.ts"],
+  "ignorePatterns": ["tools", "reports"],
+  "coverageAnalysis": "perTest",
+  "reporters": ["clear-text", "json"],
+  "clearTextReporter": { "allowColor": false, "logTests": false, "reportTests": false },
+  "thresholds": { "high": 100, "low": 80, "break": null }
+}

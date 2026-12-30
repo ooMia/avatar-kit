@@ -1,0 +1,30 @@
+name: StrykerJS
+on:
+  pull_request:
+    paths:
+      - src/**
+      - tools/stryker/**
+      - .github/workflows/stryker.yml
+permissions:
+  contents: read
+jobs:
+  # 살아남은 변이는 알리기만 한다. 경로 조건이 있으므로 필수 검사로 지정하지 않는다.
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: tools/stryker/package.json
+      - run: pnpm install --dir tools/stryker --frozen-lockfile
+      - name: 변이 검사
+        shell: bash
+        run: |
+          tools/stryker/node_modules/.bin/stryker run tools/stryker/stryker.config.json --logLevel warn | tee report.txt
+          { echo '## StrykerJS (알림만)'; echo '```text'; cat report.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

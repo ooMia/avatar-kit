@@ -1,0 +1,19 @@
+name: PR Checks
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  # 필수 검사로 지정할 수 있도록 경로 조건 없이 모든 PR에서 돌린다.
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # PR을 main에 합친 커밋을 받는다. 첫 번째 부모(HEAD^1)가 비교할 이전 main이다.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run check:pr HEAD^1
