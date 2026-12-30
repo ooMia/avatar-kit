@@ -297,8 +297,8 @@
     "id": "S3-1a",
     "rule": "라이선스 문제가 하나라도 있으면 앱 빌드와 개발 서버가 시작하지 않는다",
     "file": "src/licenses/vite-gate.ts",
-    "find": "if (problems.length) throw",
-    "replace": "if (false) throw"
+    "find": "if (problems.length) throw new Error(['에셋",
+    "replace": "if (false) throw new Error(['에셋"
   },
   {
     "id": "S3-1b",

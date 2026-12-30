@@ -136,10 +136,11 @@ test('a CC license that forbids sharing changes cannot be recorded with changes'
 test('a CC license must use its standard name and matching address', () => {
   const names = [
     'CC BY Non Commercial', 'Creative Commons Attribution Non Commercial 4.0', 'CC BY No Derivatives', 'cc_by_nc_sa',
-    'CCBY-NC', 'Licensed under CC BY-NC', 'CreativeCommons BY-NC', 'CC-BY', 'CC-BY-4.0 or MIT', 'My CC-BY-4.0', 'CC-BY-4.0',
+    'CCBY-NC', 'Licensed under CC BY-NC', 'CreativeCommons BY-NC', 'Licensed under CCBY', 'CC-BY', 'CC-BY-4.0',
   ];
   for (const license of names) for (const item of bothWays(license, SITE)) assertRejected(item, /표준 이름/);
-  for (const [license, address] of [['CC-BY-4.0', `${CC}/by-nc/4.0/`], ['CC-BY-4.0', `${CC}/by/3.0/`], ['Free', `${CC}/by-nc/4.0/`]]) {
+  for (const [license, address] of [['CC-BY-4.0', `${CC}/by-nc/4.0/`], ['CC-BY-4.0', `${CC}/by/3.0/`], ['Free', `${CC}/by-nc/4.0/`],
+    ['CC-BY-4.0 or MIT', `${CC}/by/4.0/`], ['My CC-BY-4.0', `${CC}/by/4.0/`], ['CC-BY-2.0-UK', `${CC}/by/2.0/`]]) {
     for (const item of bothWays(license, address)) assertRejected(item, /표준 이름/);
   }
   for (const license of ['NC Studio License', 'Accord NC', 'CCTV NC']) {
@@ -153,7 +154,7 @@ test('a CC license that asks for credit cannot be recorded as needing none', () 
 });
 
 test('addresses must be web addresses', () => {
-  for (const value of ['not a url', 'example.com', 'ftp://example.com/a', 'https://', 'see https://example.com']) {
+  for (const value of ['not a url', 'example.com', 'ftp://example.com/a', 'https://', 'see https://example.com', ' https://example.com', 'https://example.com/a b']) {
     assertRejected({ ...noCreditHat, license_url: value }, /license_url/);
     assertRejected(withCredit({ source_url: value }), /credit\.source_url/);
     assertRejected({ ...creditNeeded, source_url: value }, /source_url/);
