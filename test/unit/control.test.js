@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createState, stepControlCore as step, quaternionYXZ, outputExpressions, fixedDt } from '../src/control-core.ts';
+import { createState, stepControlCore as step, quaternionYXZ, outputExpressions, fixedDt } from '../../src/control-core.ts';
 
 const bones = ['head', 'neck', 'upperChest'];
 const limits = [Math.PI, .26, .16];
