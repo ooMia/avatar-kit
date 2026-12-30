@@ -38,6 +38,14 @@ test('an unreadable manifest also removes the previous app', t => {
   assert.equal(existsSync(join(root, 'dist')), false);
 });
 
+test('a build that keeps running is refused, because only the first build would be checked', t => {
+  const root = makeProject(t);
+  const startWith = watch => licenseGate(root).config({ build: { watch } }, { command: 'build' });
+  assert.throws(() => startWith({}), /watch/);
+  assert.equal(existsSync(join(root, 'dist/old.js')), true);
+  assert.doesNotThrow(() => startWith(null));
+});
+
 test('a clean project starts with freshly made notices', t => {
   for (const command of ['build', 'serve']) {
     const root = makeProject(t);

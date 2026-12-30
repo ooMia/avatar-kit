@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,6 +20,16 @@ function copyApp(t) {
   }
   symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'), 'junction');
   return root;
+}
+
+/** 저작자를 밝혀야 하는 에셋 하나를 매니페스트에 적는다. change로 기록을 바꾼다. */
+function listHat(root, change = {}) {
+  const { creditNotNeeded, creditNeeded } = JSON.parse(readFileSync(join(REPO, 'test/fixtures/assets.json'), 'utf8'));
+  const sha256 = createHash('sha256').update('png').digest('hex');
+  const hat = { ...creditNotNeeded, ...creditNeeded, asset_id: 'hat', file: 'hat.png', sha256, ...change };
+  writeFileSync(join(root, 'assets/hat.png'), 'png');
+  writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify([hat]));
+  return hat;
 }
 
 function addUnlistedAsset(root) {
@@ -41,6 +52,49 @@ test('the built app carries the notices made in the same run', t => {
     assert.equal(existsSync(join(root, 'dist/licenses', name)), true);
     assert.equal(readFileSync(join(root, 'dist/licenses', name), 'utf8'), readFileSync(join(root, 'public/licenses', name), 'utf8'));
   }
+});
+
+test('a rebuilt app credits the current author and not the previous one', t => {
+  const root = copyApp(t);
+  const { credit, license_evidence_ref } = listHat(root);
+  const notices = () => ['NOTICE.txt', 'credits.json'].map(name => readFileSync(join(root, 'dist/licenses', name), 'utf8'));
+  assert.equal(run(root, '--run', 'build').status, 0);
+  for (const text of notices()) assert.match(text, /Hat Studio/);
+
+  const changed = { author: 'New Maker', attribution_text: 'Hat by New Maker', copyright_notice: null };
+  listHat(root, { credit: { ...credit, ...changed } });
+  assert.equal(run(root, '--run', 'build').status, 0);
+  for (const text of notices()) {
+    assert.match(text, /New Maker/);
+    assert.equal(text.includes('Hat Studio'), false);
+    assert.equal(text.includes(license_evidence_ref), false);
+  }
+});
+
+test('a record that forbids commercial use stops both the build and the dev server', t => {
+  const root = copyApp(t);
+  listHat(root, { commercial_use: 'disallow' });
+  for (const command of ['build', 'dev']) {
+    const { status, output } = run(root, '--run', command);
+    assert.equal(status, 1, output);
+    assert.match(output, /hat: commercial_use/);
+  }
+});
+
+test('a file put straight into public never reaches the app', t => {
+  const root = copyApp(t);
+  mkdirSync(join(root, 'public/models'), { recursive: true });
+  writeFileSync(join(root, 'public/models/extra.vrm'), 'x');
+  const { status, output } = run(root, '--run', 'build');
+  assert.equal(status, 1, output);
+  assert.match(output, /public\/models\/extra\.vrm/);
+  assert.equal(existsSync(join(root, 'dist')), false);
+});
+
+test('vite build --watch is refused', t => {
+  const { status, output } = run(copyApp(t), VITE, 'build', '--watch');
+  assert.equal(status, 1, output);
+  assert.match(output, /watch/);
 });
 
 test('a license problem fails the build and leaves no app, with or without the package script', t => {
