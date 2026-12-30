@@ -1,0 +1,30 @@
+name: Windows
+# 경로를 "\"로 적는 Windows에서도 하위 폴더의 에셋을 찾고 앱 빌드를 막는지 본다. 관련 파일을 바꾼 PR에서만 돌린다.
+on:
+  pull_request:
+    paths:
+      - 'src/licenses/**'
+      - 'test/integration/**'
+      - 'tools/app/**'
+      - 'vite.config.ts'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  licenses:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test test/integration/licenses.test.js test/integration/vite-gate.test.js
+      - run: node --run licenses
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --frozen-lockfile
+      - run: node --run check:app

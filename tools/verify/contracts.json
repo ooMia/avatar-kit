@@ -243,5 +243,40 @@
     "file": "src/licenses/build.ts",
     "find": "for (const name of [NOTICE, CREDITS]) rmSync(join(outputDir, name), { force: true });",
     "replace": ""
+  },
+  {
+    "id": "S3-1a",
+    "rule": "라이선스 문제가 하나라도 있으면 앱 빌드와 개발 서버가 시작하지 않는다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "if (problems.length) throw",
+    "replace": "if (false) throw"
+  },
+  {
+    "id": "S3-1b",
+    "rule": "앱 설정에 라이선스 검사가 연결되어 있다",
+    "file": "vite.config.ts",
+    "find": "plugins: [licenseGate(root)]",
+    "replace": "plugins: [] as { name: string }[]"
+  },
+  {
+    "id": "S3-1c",
+    "rule": "빌드와 개발 서버는 검사하고, 이미 만든 앱을 보기만 할 때는 검사하지 않는다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "!env.isPreview",
+    "replace": "env.isPreview === true"
+  },
+  {
+    "id": "S3-2a",
+    "rule": "앱 빌드가 라이선스 문제로 실패하면 지난번에 만든 앱도 남지 않는다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "if (env.command === 'build') rmSync(join(root, 'dist'), { recursive: true, force: true });",
+    "replace": ""
+  },
+  {
+    "id": "S3-3a",
+    "rule": "검사를 통과하면 앱을 만들기 전에 고지 파일 두 개를 새로 만든다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "const problems = buildNotices(root);",
+    "replace": "const problems: string[] = [];"
   }
 ]

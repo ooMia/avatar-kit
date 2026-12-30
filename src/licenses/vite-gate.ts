@@ -12,6 +12,11 @@ export function licenseGate(root: string) {
     name: 'license-gate',
     // vite preview는 이미 만든 앱을 보여 주기만 하므로 다시 검사하지 않는다.
     apply: (_config: unknown, env: { isPreview?: boolean }) => !env.isPreview,
-    config(_config: unknown, env: { command: string }): void {},
+    config(_config: unknown, env: { command: string }): void {
+      // 검사보다 먼저 지운다. 이번 빌드가 실패했는데 지난번 앱이 남아 있으면 새 앱으로 착각해 배포할 수 있다.
+      if (env.command === 'build') rmSync(join(root, 'dist'), { recursive: true, force: true });
+      const problems = buildNotices(root);
+      if (problems.length) throw new Error(['에셋 라이선스 문제로 시작하지 않았습니다.', ...problems].join('\n- '));
+    },
   };
 }
