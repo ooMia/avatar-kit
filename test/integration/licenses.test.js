@@ -209,6 +209,24 @@ test('files and records must match one to one', t => {
   assertOneProblem(buildNotices(makeProject(t, [{ ...asset, file: '../assets/textures/skin.png' }], {})), /파일이 없음/);
 });
 
+test('files put straight into public are rejected, except the two notices', t => {
+  const root = makeProject(t, []);
+  const put = name => {
+    mkdirSync(dirname(join(root, 'public', name)), { recursive: true });
+    writeFileSync(join(root, 'public', name), 'x');
+  };
+  put('licenses/NOTICE.txt');
+  put('licenses/credits.json');
+  assert.deepEqual(buildNotices(root), []);
+  for (const name of ['avatar.vrm', 'textures/skin.png', 'licenses/avatar.vrm', 'models/NOTICE.txt']) {
+    put(name);
+    const problems = buildNotices(root);
+    assert.equal(problems.length, 1);
+    assert.ok(problems[0].startsWith(`public/${name}: `), problems[0]);
+    rmSync(join(root, 'public', name));
+  }
+});
+
 test('a damaged model file is reported with its name', t => {
   const asset = { ...creditNotNeeded, sha256: sha256('glTF') };
   assertOneProblem(buildNotices(makeProject(t, [asset], { 'avatar.vrm': 'glTF' })), /^avatar-base: avatar\.vrm.*헤더/);
