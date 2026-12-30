@@ -14,7 +14,7 @@ export function checkContracts(repo, head, contracts) {
     if (source.split(contract.find).length !== 2) return { ...contract, status: 'outdated', caughtBy: [] };
     const run = await runBroken(repo, head, contract.file, text => text.replace(contract.find, () => contract.replace));
     const caughtBy = wrongValueTests(run);
-    return { ...contract, status: caughtBy.length ? 'caught' : 'missed', caughtBy };
+    return { ...contract, status: caughtBy.length ? 'caught' : run.timedOut ? 'timeout' : 'missed', caughtBy };
   });
 }
 
@@ -26,7 +26,7 @@ export function checkChangedLines(repo, base, head) {
   return inParallel(findChangedLines(repo, base, head), async changed => {
     const run = await runBroken(repo, head, changed.file, text => removeLine(text, changed.line));
     const caughtBy = wrongValueTests(run);
-    const status = run.ok ? 'missed' : caughtBy.length ? 'caught' : 'crashed';
+    const status = run.ok ? 'missed' : caughtBy.length ? 'caught' : run.timedOut ? 'timeout' : 'crashed';
     return { ...changed, status, caughtBy };
   });
 }
@@ -36,7 +36,7 @@ export function checkChangedLines(repo, base, head) {
  * 이전 코드에서 통과했더라도 망가뜨린 코드를 잡았다면(caughtBy) 쓸모가 증명된 것이다.
  */
 export async function checkNewTests(repo, base, head, caughtBy) {
-  const testsAt = ref => withCopy(repo, ref, runTests);
+  const testsAt = ref => withCopy(repo, ref, dir => runTests(dir));
   const [before, after] = [await testsAt(base), await testsAt(head)];
   const onOldSource = await withCopy(repo, head, dir => {
     swapSource(repo, base, dir);
@@ -58,6 +58,7 @@ function runBroken(repo, head, file, breakIt) {
 
 const removeLine = (text, line) => text.split('\n').toSpliced(line - 1, 1, '').join('\n');
 
+/** 틀린 값을 알아챈 테스트들. todo와 skip은 reporter.js가 이미 뺐다. */
 const wrongValueTests = run => [...run.results].filter(([, result]) => result === 'assertion').map(([name]) => name);
 
 /** 네 개씩 동시에 처리하고 순서는 지킨다. 없으면 줄마다 테스트를 돌리는 시간이 그대로 더해진다. */
