@@ -52,6 +52,16 @@ test('an asset without any source is rejected', () => {
   assert.match(checkAsset({ ...creditNotNeeded, source_tool: ' ' }).join(), /^avatar-base: source_url/);
 });
 
+test('writing unknown is the same as leaving a text empty', () => {
+  for (const value of ['unknown', ' Unknown ']) {
+    assert.match(checkAsset({ ...creditNotNeeded, source_tool: value }).join(), /^avatar-base: source_url/);
+    assertRejected({ ...creditNeeded, credit_required: false, license_evidence_ref: value }, /license_evidence_ref/);
+    assertRejected(withCredit({ license: value }), /credit\.license/);
+    assertRejected(withCredit({ copyright_notice: value }), /credit\.copyright_notice/);
+    assertRejected(withCredit({ modifications: [value] }), /credit\.modifications/);
+  }
+});
+
 test('credit_required must be a real boolean', () => {
   for (const value of ['false', 'true', 0, 1, null, undefined]) {
     assertRejected({ ...creditNeeded, credit_required: value }, /credit_required/);

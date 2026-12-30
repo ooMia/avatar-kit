@@ -103,7 +103,7 @@ test('damaged or disguised GLB files are refused, each for its own reason', () =
 test('real VRM 1.0 metadata passes with a matching record', t => {
   const { otherLicenseUrl } = real['AvatarSample_B.vrm'].extensions.VRMC_vrm.meta;
   assert.deepEqual(checkModel(t, real['AvatarSample_B.vrm'].extensions,
-    { other_license: { url: otherLicenseUrl, checked_on: '2026-12-30' } }), []);
+    { other_license: { url: otherLicenseUrl, checked_on: '2026-12-30', restrictions: ['No CC0 redistribution'] } }), []);
   assert.deepEqual(checkModel(t, real['Seed-san.vrm'].extensions, creditNeeded), []);
 });
 
@@ -152,13 +152,16 @@ test('the record cannot allow more than the model does', t => {
   }
 });
 
-test('a separate license needs a dated record of the same address', t => {
+test('a separate license needs a dated record of the same address and its restrictions', t => {
   const url = 'https://example.com/terms';
   const model = vrmWith({ otherLicenseUrl: url });
-  assert.deepEqual(checkModel(t, model, { other_license: { url, checked_on: '2026-12-30' } }), []);
+  const record = { url, checked_on: '2026-12-30', restrictions: ['No resale'] };
+  assert.deepEqual(checkModel(t, model, { other_license: record }), []);
+  assert.deepEqual(checkModel(t, model, { other_license: { ...record, restrictions: [] } }), []);
   const refused = [
-    undefined, { url }, { url, checked_on: 'yesterday' }, { url, checked_on: '2026-13-01' }, { url, checked_on: '2026-02-30' }, { url, checked_on: '2026' },
-    { url: `${url}/old`, checked_on: '2026-12-30' },
+    undefined, { ...record, url: `${url}/old` },
+    ...[undefined, 'yesterday', '2026', '2026-13-01', '2026-02-30'].map(checked_on => ({ ...record, checked_on })),
+    ...[undefined, 'No resale', [''], ['unknown']].map(restrictions => ({ ...record, restrictions })),
   ];
   for (const other_license of refused) assertOneProblem(checkModel(t, model, { other_license }), /otherLicenseUrl/);
 });
