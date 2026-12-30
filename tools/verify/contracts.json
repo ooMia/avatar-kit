@@ -73,8 +73,8 @@
     "id": "S2-1b",
     "rule": "부품에 빠진 칸을 본체 값으로 채우지 않는다",
     "file": "src/licenses/manifest.ts",
-    "find": "checkTerms(part).map",
-    "replace": "checkTerms({ ...asset, ...part }).map"
+    "find": "index) => checkPart(part, index)",
+    "replace": "index) => checkPart({ ...asset, ...part }, index)"
   },
   {
     "id": "S2-1c",
@@ -110,6 +110,27 @@
     "file": "src/licenses/manifest.ts",
     "find": " && value.trim().toLowerCase() !== 'unknown'",
     "replace": ""
+  },
+  {
+    "id": "S2-1h",
+    "rule": "본체와 부품에 이름이 적혀 있어야 한다. 본체 쪽",
+    "file": "src/licenses/manifest.ts",
+    "find": "if (!isKnown(asset.asset_id)) problems.push('asset_id가 없음');",
+    "replace": ""
+  },
+  {
+    "id": "S2-1i",
+    "rule": "본체와 부품에 이름이 적혀 있어야 한다. 부품 쪽",
+    "file": "src/licenses/manifest.ts",
+    "find": "['name이 없음', ...checkTerms(part)]",
+    "replace": "checkTerms(part)"
+  },
+  {
+    "id": "S2-1j",
+    "rule": "수정이 허락되지 않는다고 적은 에셋에 바꾼 내용이 적혀 있으면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "changes.length && item.modification === 'disallow'",
+    "replace": "false"
   },
   {
     "id": "S2-2a",
@@ -168,6 +189,27 @@
     "replace": "false"
   },
   {
+    "id": "S2-2i",
+    "rule": "바꾼 내용이 적힌 VRM 1.0 모델의 재배포를 허용한다고 적으려면 모델이 수정본 재배포를 허용해야 한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "changed && asset.redistribution === 'allow' && meta.modification !== 'allowModificationRedistribution'",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2j",
+    "rule": "VRM 1.0 모델의 별도 약관이나 제3자 라이선스 칸이 글자가 아니면 거절한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "meta[field] !== undefined && typeof meta[field] !== 'string'",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2k",
+    "rule": "매니페스트에 같은 파일이나 같은 asset_id가 두 번 적혀 있으면 거절한다",
+    "file": "src/licenses/build.ts",
+    "find": "values.indexOf(value) !== index",
+    "replace": "false"
+  },
+  {
     "id": "S2-3a",
     "rule": "저작자 표시가 필요한 본체와 부품이 모두 고지에 들어간다",
     "file": "src/licenses/notice.ts",
@@ -178,8 +220,8 @@
     "id": "S2-3b",
     "rule": "고지에는 정해 둔 credit 칸만 들어가고, 증빙 번호 칸은 들어가지 않는다",
     "file": "src/licenses/notice.ts",
-    "find": "publicFields(item.credit as Credit)",
-    "replace": "(item.credit as Credit)"
+    "find": "publicFields(item))",
+    "replace": "({ ...(item.credit as Credit), modifications: item.modifications as string[] }))"
   },
   {
     "id": "S2-3c",
@@ -193,6 +235,13 @@
     "rule": "문제가 하나라도 있으면 명령이 실패(종료 코드 1)로 끝난다",
     "file": "src/licenses/cli.ts",
     "find": "process.exitCode = 1;",
+    "replace": ""
+  },
+  {
+    "id": "S2-3e",
+    "rule": "검사가 실패하면 지난번에 만든 고지 파일 두 개도 남지 않는다",
+    "file": "src/licenses/build.ts",
+    "find": "for (const name of [NOTICE, CREDITS]) rmSync(join(outputDir, name), { force: true });",
     "replace": ""
   }
 ]

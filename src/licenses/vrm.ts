@@ -41,6 +41,11 @@ function checkClaims(meta: Json, asset: Json): string[] {
   if (asset.redistribution === 'allow' && meta.allowRedistribution !== true) {
     problems.push('매니페스트는 재배포를 허용하지만 모델의 allowRedistribution은 아님');
   }
+  const changed = Array.isArray(asset.modifications) && asset.modifications.length > 0;
+  // 원본을 나눠 줄 권리와 고친 것을 나눠 줄 권리는 따로 적혀 있다.
+  if (changed && asset.redistribution === 'allow' && meta.modification !== 'allowModificationRedistribution') {
+    problems.push('바꾼 모델을 재배포하려면 모델의 modification이 allowModificationRedistribution이어야 함');
+  }
   if (asset.credit_required !== true && meta.creditNotation !== 'unnecessary') {
     problems.push('매니페스트는 저작자 표시가 필요 없다고 하지만 모델의 creditNotation은 아님');
   }
@@ -52,7 +57,10 @@ function checkClaims(meta: Json, asset: Json): string[] {
  * 없으면 표준 라이선스만 읽고 추가 조건을 놓친다. 사람이 정말 읽었는지는 코드가 알 수 없다.
  */
 function checkExtraLicenses(meta: Json, asset: Json): string[] {
-  const problems: string[] = [];
+  // 글자가 아니면 뜻을 알 수 없다. 규격은 글자만 허용하므로 "없음"으로 넘기지 않고 거절한다.
+  const problems = ['otherLicenseUrl', 'thirdPartyLicenses']
+    .filter(field => meta[field] !== undefined && typeof meta[field] !== 'string')
+    .map(field => `모델의 ${field}이 글자가 아님`);
   if (hasText(meta.otherLicenseUrl) && !isReviewed(meta.otherLicenseUrl, asObject(asset.other_license))) {
     problems.push(`모델의 otherLicenseUrl(${meta.otherLicenseUrl})을 확인한 주소, 날짜, 금지 사항이 other_license에 없음`);
   }

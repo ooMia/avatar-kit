@@ -23,7 +23,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 
 ## 에셋 라이선스 검사
 
-`node --run licenses`는 `assets/`를 검사하고, 문제가 없으면 `public/licenses/`에 `NOTICE.txt`(사람용 고지)와 `credits.json`(앱의 크레딧 화면용)을 만든다. 문제가 하나라도 있으면 이유를 모두 보여 주고 종료 코드 1로 끝난다. 두 파일은 매번 다시 만들므로 커밋하지 않는다.
+`node --run licenses`는 `assets/`를 검사하고, 문제가 없으면 `public/licenses/`에 `NOTICE.txt`(사람용 고지)와 `credits.json`(앱의 크레딧 화면용)을 만든다. 문제가 하나라도 있으면 이유를 모두 보여 주고 종료 코드 1로 끝나며, 지난번에 만든 두 파일도 지운다. 두 파일은 매번 다시 만들므로 커밋하지 않는다.
 
 `src/licenses/`에서 아래 순서로 읽는다.
 
@@ -47,6 +47,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | `source_url` 또는 `source_tool` | 받은 곳이나 만든 도구 |
 | `commercial_use` | `"allow"`만 통과한다 |
 | `modification`, `redistribution` | `"allow"`나 `"disallow"`. 모르면 통과하지 못한다 |
+| `modifications` | 우리가 바꾼 내용의 목록. 바꾸지 않았으면 `[]`. 고지에도 나간다 |
 | `credit_required` | `true`면 `credit`, `false`면 `license_evidence_ref`(확인 기록의 번호)가 필요하다 |
 | `third_party_parts` | 부품 목록. 없으면 `[]` |
 | `other_license` | 모델에 `otherLicenseUrl`이 있을 때 `{ "url", "checked_on", "restrictions" }`. `restrictions`는 약관이 금지한 일의 목록이고 없으면 `[]` |

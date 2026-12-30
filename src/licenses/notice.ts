@@ -1,4 +1,5 @@
 import { asObject, partsOf } from './manifest.ts';
+import type { Json } from './manifest.ts';
 
 /** 공개해도 되는 칸. 앱의 크레딧 화면이 읽는다. */
 export interface Credit {
@@ -16,15 +17,16 @@ export function collectCredits(assets: unknown[]): Credit[] {
   return assets.map(asObject)
     .flatMap(asset => [asset, ...partsOf(asset)])
     .filter(item => item.credit_required === true)
-    .map(item => publicFields(item.credit as Credit));
+    .map(item => publicFields(item));
 }
 
 /** 공개할 칸을 하나씩 골라 새로 담는다. 통째로 복사하면 나중에 추가한 비공개 칸까지 함께 공개된다. */
-function publicFields(credit: Credit): Credit {
+function publicFields(item: Json): Credit {
+  const modifications = item.modifications as string[];
   const {
-    title, author, source_url, license, license_url, modifications,
+    title, author, source_url, license, license_url,
     attribution_text, copyright_notice, disclaimer_notice, non_affiliation,
-  } = credit;
+  } = item.credit as Credit;
   return {
     title, author, source_url, license, license_url, modifications,
     attribution_text, copyright_notice, disclaimer_notice, non_affiliation,

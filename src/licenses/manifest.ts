@@ -14,7 +14,7 @@ export function hasText(value: unknown): value is string {
 }
 
 /** 매니페스트의 글자 칸에 확인한 내용이 있는지 본다. 없으면 "unknown"이라고 적은 칸이 확인한 것으로 넘어간다. */
-export function isKnown(value: unknown): boolean {
+export function isKnown(value: unknown): value is string {
   return hasText(value) && value.trim().toLowerCase() !== 'unknown';
 }
 
@@ -25,15 +25,22 @@ export function isKnown(value: unknown): boolean {
 export function checkAsset(value: unknown): string[] {
   const asset = asObject(value);
   const problems = checkTerms(asset);
+  if (!isKnown(asset.asset_id)) problems.push('asset_id가 없음');
   // 부품이 없으면 []라고 적게 한다. 칸 이름을 잘못 적어 부품 검사를 건너뛰는 일을 막는다.
   if (!Array.isArray(asset.third_party_parts)) problems.push('third_party_parts가 목록이 아님. 부품이 없으면 []로 적기');
 
-  const label = String(asset.asset_id ?? '이름 없는 에셋');
+  const label = isKnown(asset.asset_id) ? asset.asset_id : '이름 없는 에셋';
   return [
     ...problems.map(problem => `${label}: ${problem}`),
-    ...partsOf(asset).flatMap((part, index) =>
-      checkTerms(part).map(problem => `${label} › ${part.name ?? `${index + 1}번째 부품`}: ${problem}`)),
+    ...partsOf(asset).flatMap((part, index) => checkPart(part, index).map(problem => `${label} › ${problem}`)),
   ];
+}
+
+/** 부품 하나를 검사한다. 이름이 없으면 몇 번째인지로 알려 준다. 없으면 어느 부품을 고쳐야 하는지 알 수 없다. */
+function checkPart(part: Json, index: number): string[] {
+  const named = isKnown(part.name);
+  const problems = named ? checkTerms(part) : ['name이 없음', ...checkTerms(part)];
+  return problems.map(problem => `${named ? part.name : `${index + 1}번째 부품`}: ${problem}`);
 }
 
 /** 에셋에 들어간 부품 목록. 검사와 고지가 같은 목록을 읽게 한다. */
@@ -52,7 +59,17 @@ function checkTerms(item: Json): string[] {
   for (const field of ['modification', 'redistribution']) {
     if (item[field] !== 'allow' && item[field] !== 'disallow') problems.push(`${field}이 "allow"나 "disallow"가 아님`);
   }
-  return [...problems, ...checkCredit(item)];
+  return [...problems, ...checkChanges(item), ...checkCredit(item)];
+}
+
+/**
+ * 우리가 바꾼 내용을 적었는지, 바꿔도 되는 에셋인지 본다. 바꾸지 않았으면 []로 적게 한다.
+ * 저작자 표시가 필요 없는 에셋에도 묻는다. 없으면 수정하거나 수정본을 배포하면 안 되는 에셋을 알아채지 못한다.
+ */
+function checkChanges(item: Json): string[] {
+  const changes = item.modifications;
+  if (!Array.isArray(changes) || !changes.every(isKnown)) return ['modifications가 바꾼 내용의 목록이 아님. 바꾸지 않았으면 []로 적기'];
+  return changes.length && item.modification === 'disallow' ? ['modifications에 바꾼 내용이 있지만 수정이 허락되지 않음'] : [];
 }
 
 /**
@@ -60,7 +77,7 @@ function checkTerms(item: Json): string[] {
  * 없으면 확인하지 않은 에셋이 "표시할 필요 없음"으로 조용히 넘어간다.
  */
 function checkCredit(item: Json): string[] {
-  if (item.credit_required === true) return checkCreditFields(asObject(item.credit), item.modification);
+  if (item.credit_required === true) return checkCreditFields(asObject(item.credit));
   if (item.credit_required !== false) return ['credit_required가 true나 false가 아님'];
   return isKnown(item.license_evidence_ref) ? [] : ['credit_required가 false인데 license_evidence_ref가 없음'];
 }
@@ -69,15 +86,11 @@ function checkCredit(item: Json): string[] {
  * 고지에 나갈 칸이 모두 채워졌는지 본다. 원저작자가 고지를 주지 않았다면 null이라고 적게 한다.
  * 없으면 빠뜨린 것과 원래 없는 것을 구분하지 못한 채 불완전한 고지가 나간다.
  */
-function checkCreditFields(credit: Json, modification: unknown): string[] {
+function checkCreditFields(credit: Json): string[] {
   const problems = CREDIT_TEXTS.filter(field => !isKnown(credit[field])).map(field => `credit.${field}이 비어 있음`);
   for (const field of CREDIT_NOTICES) {
     if (credit[field] !== null && !isKnown(credit[field])) problems.push(`credit.${field}이 없음. 원저작자가 주지 않았다면 null로 적기`);
   }
   if (typeof credit.non_affiliation !== 'boolean') problems.push('credit.non_affiliation이 true나 false가 아님');
-
-  const changes = credit.modifications;
-  if (!Array.isArray(changes) || !changes.every(isKnown)) problems.push('credit.modifications가 바꾼 내용의 목록이 아님');
-  else if (changes.length && modification === 'disallow') problems.push('credit.modifications에 바꾼 내용이 있지만 수정이 허락되지 않음');
   return problems;
 }
