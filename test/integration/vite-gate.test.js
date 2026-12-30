@@ -67,10 +67,11 @@ function finish(t, files, recorded = []) {
 }
 
 test('a file without a record in the finished app fails the build and removes the app', t => {
-  for (const name of ['hat-1a2b.png', 'NOTICE.txt', 'licenses/avatar.vrm']) {
+  for (const name of ['hat-1a2b.png', 'hat.js.png', 'NOTICE.txt', 'licenses/avatar.vrm']) {
     const { root, check } = finish(t, { [name]: 'hat' }, ['shoes']);
     assert.throws(check, error => error.message.includes(`dist/${name}: `));
     assert.equal(existsSync(join(root, 'dist')), false);
+    assert.equal(existsSync(join(root, 'assets/licenses.manifest.json')), true); // 앱만 지우고 프로젝트는 남긴다
   }
 });
 
