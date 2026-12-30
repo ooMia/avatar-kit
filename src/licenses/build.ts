@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { isGlb, readGltf } from './glb.ts';
 import { asObject, checkAsset, isKnown } from './manifest.ts';
@@ -25,7 +25,7 @@ export function buildNotices(root: string): string[] {
   if (!Array.isArray(assets)) return [`${MANIFEST}이 에셋 목록([])이 아님`];
 
   const items = assets.map(asObject);
-  const problems = [...assets.flatMap(checkAsset), ...checkRepeats(items), ...checkFiles(assetsDir, items)];
+  const problems = [...assets.flatMap(checkAsset), ...checkRepeats(items), ...checkFiles(assetsDir, items), ...checkPublic(join(root, 'public'))];
   if (problems.length) return problems;
 
   const credits = collectCredits(assets);
@@ -54,6 +54,17 @@ function checkFiles(assetsDir: string, assets: Json[]): string[] {
       : [`파일이 없음 (${asset.file})`]).map(problem => `${asset.asset_id}: ${problem}`)),
     ...files.filter(file => !listed.has(file)).map(file => `${file}: ${MANIFEST}에 적혀 있지 않은 파일`),
   ];
+}
+
+/**
+ * public/에 우리가 만든 고지 두 개 말고 다른 파일이 있는지 본다.
+ * 없으면 Vite가 public/의 파일을 앱에 그대로 복사해, 모델을 여기에 넣는 것만으로 검사를 피하게 된다.
+ */
+function checkPublic(publicDir: string): string[] {
+  if (!existsSync(publicDir)) return [];
+  const allowed = [NOTICE, CREDITS].map(name => `licenses/${name}`);
+  return listFiles(publicDir).filter(file => !allowed.includes(file))
+    .map(file => `public/${file}: 검사 없이 앱에 들어가는 위치. assets/로 옮기고 ${MANIFEST}에 적기`);
 }
 
 /** 하위 폴더까지 모든 파일의 경로를 모은다. Windows에서도 매니페스트처럼 "/"로 적는다. */

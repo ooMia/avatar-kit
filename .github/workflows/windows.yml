@@ -3,7 +3,9 @@ name: Windows
 on:
   pull_request:
     paths:
+      - 'assets/**'
       - 'src/licenses/**'
+      - 'test/fixtures/**'
       - 'test/integration/**'
       - 'tools/app/**'
       - 'vite.config.ts'

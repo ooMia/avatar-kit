@@ -266,6 +266,20 @@
     "replace": "env.isPreview === true"
   },
   {
+    "id": "S3-1d",
+    "rule": "public/에 고지 파일 두 개가 아닌 파일이 있으면 거절한다",
+    "file": "src/licenses/build.ts",
+    "find": "file => !allowed.includes(file)",
+    "replace": "() => false"
+  },
+  {
+    "id": "S3-1e",
+    "rule": "켜 둔 채 다시 빌드하는 방식(vite build --watch)은 받지 않는다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "if (config.build?.watch) throw",
+    "replace": "if (false) throw"
+  },
+  {
     "id": "S3-2a",
     "rule": "앱 빌드가 라이선스 문제로 실패하면 지난번에 만든 앱도 남지 않는다",
     "file": "src/licenses/vite-gate.ts",
