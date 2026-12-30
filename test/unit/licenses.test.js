@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { checkAsset } from '../../src/licenses/manifest.ts';
+import { collectCredits, creditsJson, noticeText } from '../../src/licenses/notice.ts';
+
+const { creditNotNeeded, creditNeeded } = JSON.parse(readFileSync(new URL('../fixtures/assets.json', import.meta.url)));
+const without = (item, key) => Object.fromEntries(Object.entries(item).filter(([name]) => name !== key));
+/** 고지에 나가야 하는 모양. 바꾼 내용은 credit 밖에 적혀 있다. */
+const publicCredit = { ...creditNeeded.credit, modifications: creditNeeded.modifications };
+const withCredit = change => ({ ...creditNeeded, credit: { ...creditNeeded.credit, ...change } });
+
+/** 같은 기록을 본체로도, 부품으로도 넣어 본다. 이유는 정확히 하나여야 한다. */
+function assertRejected(item, reason) {
+  const asBody = { ...creditNotNeeded, license_evidence_ref: undefined, ...item };
+  const asPart = { ...creditNotNeeded, third_party_parts: [item] };
+  for (const [asset, label] of [[asBody, 'avatar-base'], [asPart, 'avatar-base › hat']]) {
+    const problems = checkAsset(asset);
+    assert.equal(problems.length, 1, `${label}: ${JSON.stringify(problems)}`);
+    assert.ok(problems[0].startsWith(`${label}: `), problems[0]);
+    assert.match(problems[0], reason);
+  }
+}
+
+test('complete records pass, with or without credit', () => {
+  assert.deepEqual(checkAsset(creditNotNeeded), []);
+  assert.deepEqual(checkAsset({ ...creditNotNeeded, third_party_parts: [creditNeeded, { ...creditNotNeeded, name: 'shoes' }] }), []);
+  assert.deepEqual(checkAsset(withBody({ ...creditNeeded, modifications: [] })), []);
+});
+const withBody = item => ({ ...creditNotNeeded, ...item });
+
+test('commercial use passes only when it says allow', () => {
+  for (const value of ['disallow', 'unknown', '', null, true, undefined]) {
+    assertRejected({ ...creditNeeded, commercial_use: value }, /commercial_use/);
+  }
+});
+
+test('modification and redistribution must be decided', () => {
+  for (const field of ['modification', 'redistribution']) {
+    assert.deepEqual(checkAsset({ ...creditNotNeeded, [field]: 'disallow' }), []);
+    for (const value of ['unknown', null, undefined]) {
+      assertRejected({ ...creditNeeded, modifications: [], [field]: value }, new RegExp(field));
+    }
+  }
+});
+
+test('changing an asset that forbids changes is rejected', () => {
+  assertRejected({ ...creditNeeded, modification: 'disallow' }, /modifications/);
+  const noCredit = { ...creditNotNeeded, name: 'hat', modification: 'disallow' };
+  assert.deepEqual(checkAsset(noCredit), []);
+  assertRejected({ ...noCredit, modifications: ['Recolored'] }, /modifications/);
+});
+
+test('what was changed must be listed even when no credit is needed', () => {
+  for (const value of ['Recolored', [''], null, undefined]) {
+    assertRejected({ ...creditNeeded, modifications: value }, /modifications/);
+    assertRejected({ ...creditNotNeeded, name: 'hat', modifications: value }, /modifications/);
+  }
+});
+
+test('assets and parts need a name to be traced', () => {
+  for (const value of [undefined, null, '', 'unknown', 7]) {
+    const body = checkAsset({ ...creditNotNeeded, asset_id: value });
+    assert.equal(body.length, 1);
+    assert.match(body[0], /asset_id/);
+    const part = checkAsset({ ...creditNotNeeded, third_party_parts: [creditNeeded, { ...creditNeeded, name: value }] });
+    assert.equal(part.length, 1);
+    assert.match(part[0], /^avatar-base › 2번째 부품: name/);
+  }
+});
+
+test('an asset without any source is rejected', () => {
+  const item = without(creditNeeded, 'source_url');
+  assert.match(checkAsset({ ...creditNotNeeded, third_party_parts: [item] }).join(), /^avatar-base › hat: source_url/);
+  assert.match(checkAsset({ ...creditNotNeeded, source_tool: ' ' }).join(), /^avatar-base: source_url/);
+});
+
+test('writing unknown is the same as leaving a text empty', () => {
+  for (const value of ['unknown', ' Unknown ']) {
+    assert.match(checkAsset({ ...creditNotNeeded, source_tool: value }).join(), /^avatar-base: source_url/);
+    assertRejected({ ...creditNeeded, credit_required: false, license_evidence_ref: value }, /license_evidence_ref/);
+    assertRejected(withCredit({ license: value }), /credit\.license/);
+    assertRejected(withCredit({ copyright_notice: value }), /credit\.copyright_notice/);
+    assertRejected({ ...creditNeeded, modifications: [value] }, /modifications/);
+  }
+});
+
+test('credit_required must be a real boolean', () => {
+  for (const value of ['false', 'true', 0, 1, null, undefined]) {
+    assertRejected({ ...creditNeeded, credit_required: value }, /credit_required/);
+  }
+});
+
+test('no credit needs a reference to the evidence', () => {
+  for (const value of ['', '  ', null, undefined]) {
+    assertRejected({ ...creditNeeded, credit_required: false, license_evidence_ref: value }, /license_evidence_ref/);
+  }
+});
+
+test('credit needs every field that the notice must show', () => {
+  for (const field of ['title', 'author', 'source_url', 'license', 'license_url', 'attribution_text']) {
+    for (const value of ['', null, undefined]) assertRejected(withCredit({ [field]: value }), new RegExp(`credit\\.${field}`));
+  }
+  for (const value of ['yes', undefined]) assertRejected(withCredit({ non_affiliation: value }), /credit\.non_affiliation/);
+});
+
+test('a missing copyright or disclaimer notice must be written as null', () => {
+  for (const field of ['copyright_notice', 'disclaimer_notice']) {
+    assert.deepEqual(checkAsset(withBody(withCredit({ [field]: 'text' }))), []);
+    assert.deepEqual(checkAsset(withBody(withCredit({ [field]: null }))), []);
+    for (const value of ['', undefined]) assertRejected(withCredit({ [field]: value }), new RegExp(`credit\\.${field}`));
+  }
+});
+
+test('the list of parts must be written even when it is empty', () => {
+  for (const value of [undefined, null, {}]) {
+    const problems = checkAsset({ ...creditNotNeeded, third_party_parts: value });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /^avatar-base: third_party_parts/);
+  }
+});
+
+test('records that are not objects are rejected instead of crashing', () => {
+  for (const value of [null, 'avatar', []]) assert.match(checkAsset(value).join(), /^이름 없는 에셋: /);
+  assert.match(checkAsset({ ...creditNotNeeded, third_party_parts: [null] }).join(), /^avatar-base › 1번째 부품: /);
+});
+
+test('only assets that need credit are listed, body before parts, in manifest order', () => {
+  const body = { ...creditNotNeeded, ...withCredit({ title: 'Body' }) };
+  const parts = [withCredit({ title: 'Part 1' }), creditNotNeeded, withCredit({ title: 'Part 2' })];
+  const assets = [{ ...body, third_party_parts: parts }, creditNotNeeded, { ...body, credit: { ...body.credit, title: 'Last' } }];
+  assert.deepEqual(collectCredits(assets).map(({ title }) => title), ['Body', 'Part 1', 'Part 2', 'Last']);
+});
+
+test('public files carry the credit fields and nothing else', () => {
+  const leaky = withCredit({ license_evidence_ref: 'PRIVATE-3', receipt: 'PRIVATE-4' });
+  const credits = collectCredits([{ ...creditNotNeeded, third_party_parts: [leaky] }]);
+  assert.deepEqual(credits, [publicCredit]);
+  assert.deepEqual(JSON.parse(creditsJson(credits)), [publicCredit]);
+  assert.doesNotMatch(creditsJson(credits) + noticeText(credits), /PRIVATE|license_evidence_ref/);
+});
+
+test('the notice shows author, source, license and changes', () => {
+  assert.equal(noticeText([publicCredit]), `Hat © Hat Studio, licensed under CC BY 4.0. Changes were made.
+Title: Hat
+Author: Hat Studio
+Source: https://example.com/hat
+License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+Changes: Recolored; Resized
+Copyright: © 2026 Hat Studio
+`);
+  const unchanged = { ...publicCredit, modifications: [], copyright_notice: null, disclaimer_notice: 'No warranty' };
+  const lines = noticeText([publicCredit, unchanged]).split('\n');
+  assert.equal(lines.filter(line => line === '').length, 2); // 항목 사이 한 줄, 파일 끝 한 줄
+  assert.deepEqual(lines.slice(-4), ['License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)', 'Changes: none', 'Disclaimer: No warranty', '']);
+});
+
+test('nothing to credit gives an empty notice and an empty list', () => {
+  assert.equal(noticeText([]), '');
+  assert.equal(creditsJson([]), '[]\n');
+});

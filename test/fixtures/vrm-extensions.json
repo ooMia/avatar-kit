@@ -1,0 +1,85 @@
+{
+  "_meta": {
+    "설명": "공개된 모델 파일의 확장 가운데 라이선스 정보만 옮긴 것이다. 모델 자체는 들어 있지 않다.",
+    "스펙": "https://github.com/vrm-c/vrm-specification/blob/94e82dd346fa6cf0337c4421728640e5252dd38e/specification/VRMC_vrm-1.0/meta.md",
+    "조회일": "2026-12-30"
+  },
+  "Seed-san.vrm": {
+    "출처": "https://github.com/vrm-c/vrm-specification/blob/94e82dd346fa6cf0337c4421728640e5252dd38e/samples/Seed-san/vrm/Seed-san.vrm",
+    "sha256": "624d0d554bc205bbdc33e22a68a2c3c20edebb3e573011ead8878a65e5329b23",
+    "extensions": {
+      "VRMC_vrm": {
+        "specVersion": "1.0",
+        "meta": {
+          "allowAntisocialOrHateUsage": true,
+          "allowExcessivelySexualUsage": true,
+          "allowExcessivelyViolentUsage": true,
+          "allowPoliticalOrReligiousUsage": true,
+          "allowRedistribution": true,
+          "authors": [
+            "VirtualCast, Inc."
+          ],
+          "avatarPermission": "everyone",
+          "commercialUsage": "corporation",
+          "copyrightInformation": "VirtualCast, Inc.",
+          "creditNotation": "required",
+          "licenseUrl": "https://vrm.dev/licenses/1.0/",
+          "modification": "allowModificationRedistribution",
+          "name": "Seed-san",
+          "thumbnailImage": 14,
+          "version": "1"
+        }
+      }
+    }
+  },
+  "AvatarSample_B.vrm": {
+    "출처": "https://github.com/pixiv/ChatVRM/blob/b542aa00e19dccf9fc48ba340cf7eee011d2329a/public/AvatarSample_B.vrm",
+    "sha256": "ffbd8c92a9e67c0a948f69c7a2eec91e5c282c9ae70e9184309fc164d74cbc27",
+    "extensions": {
+      "VRMC_vrm": {
+        "specVersion": "1.0",
+        "meta": {
+          "name": "AvatarSample_B",
+          "version": "1.1",
+          "authors": [
+            "VRoid Project"
+          ],
+          "copyrightInformation": "pixiv Inc.",
+          "contactInformation": "https://www.pixiv.net/support.php?mode=select_vroid",
+          "thumbnailImage": 29,
+          "licenseUrl": "https://vrm.dev/licenses/1.0/",
+          "avatarPermission": "everyone",
+          "allowExcessivelyViolentUsage": true,
+          "allowExcessivelySexualUsage": true,
+          "commercialUsage": "corporation",
+          "allowPoliticalOrReligiousUsage": true,
+          "allowAntisocialOrHateUsage": false,
+          "creditNotation": "unnecessary",
+          "allowRedistribution": true,
+          "modification": "allowModificationRedistribution",
+          "otherLicenseUrl": "https://vroid.pixiv.help/hc/ja/articles/4402394424089-AvatarSample-A-B-C"
+        }
+      }
+    }
+  },
+  "AvatarSample_A.vrm": {
+    "출처": "https://github.com/semperai/amica/blob/b337a9a44f969f6e87636c1b6fd706298df912cb/public/vrm/AvatarSample_A.vrm",
+    "sha256": "7be14b64f06407542a4b1efd7fa384dfcefc62a9ea9f5508e4453b1e24fe12b2",
+    "extensions": {
+      "VRM": {
+        "specVersion": "0.0",
+        "meta": {
+          "allowedUserName": "ExplicitlyLicensedPerson",
+          "author": "Sara",
+          "commercialUssageName": "Disallow",
+          "licenseName": "Redistribution_Prohibited",
+          "sexualUssageName": "Disallow",
+          "texture": 40,
+          "title": "Amica_1",
+          "version": "1.1",
+          "violentUssageName": "Disallow"
+        }
+      }
+    }
+  }
+}
