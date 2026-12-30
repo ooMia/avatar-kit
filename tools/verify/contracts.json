@@ -1,14 +1,14 @@
 [
   {
     "id": "S1-1a",
-    "rule": "말이 끝나면 입이 완전히 닫힌다",
+    "rule": "들어온 말하기용 입 모양 값이 사실상 0(0.0001 이하)이면 정확히 0이 된다",
     "file": "src/control-core.ts",
     "find": "value <= 1e-4 ? 0 : value",
     "replace": "value"
   },
   {
     "id": "S1-1b",
-    "rule": "감정 표정은 입을 움직이지 않는다",
+    "rule": "감정은 말하기용 입 모양 값을 바꾸지 않는다",
     "file": "src/control-core.ts",
     "find": "if (emotionTag) result.emotion[emotionTag] ??= 1;",
     "replace": "if (emotionTag) { result.emotion[emotionTag] ??= 1; result.vowels.aa = 1; }"
