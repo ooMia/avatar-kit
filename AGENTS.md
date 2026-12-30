@@ -62,6 +62,24 @@
 
 **9. 판단에는 근거를 붙인다.** 리뷰 의견을 받아들이거나 거절할 때, 설계를 고를 때 코드 위치, 실행 결과, 원문 URL 중 하나를 적는다. 다른 에이전트의 의견은 직접 재현한 뒤 반영한다.
 
+## 실행 환경과 패키지
+
+**10. 런타임은 Node.js 24 하나로 고정한다.** `package.json`의 `engines.node`는 `>=24`, CI의 `node-version`은 `24`로 둔다. `.ts` 파일은 빌드 없이 `node --test`로 직접 실행하므로, 타입을 지우기만 하면 실행되는 문법만 쓴다. `enum`이나 생성자 파라미터 프로퍼티처럼 변환이 필요한 문법은 쓰지 않는다.
+
+- 이유: Bun과 Deno는 `@pixiv/three-vrm`, `three`, Playwright, StrykerJS와 맞는지 따로 확인하고 유지해야 해서 채택하지 않는다.
+
+**11. 패키지 매니저는 `pnpm`만 쓴다.** 외부 패키지가 처음 들어오는 S3([이슈 #4](https://github.com/ooMia/avatar-kit/issues/4))부터 적용한다. 그 전에는 락파일 없이 `node --test`만 쓴다.
+
+- `package.json`의 `packageManager`에 `pnpm@<정확한 버전>`을 적고, 가능하면 `+sha512.…` 해시도 붙인다.
+- CI는 Corepack 대신 [`pnpm/action-setup`](https://github.com/pnpm/action-setup)으로 설치하고, 항상 `pnpm install --frozen-lockfile`을 쓴다.
+- 로컬에서 Vite+의 `pnpm` 심을 써도 된다. 심은 선택된 버전의 `pnpm`을 대신 실행할 뿐이므로 `vite-plus`를 `package.json`에 추가하지 않는다. 실제 버전은 `vp env current`로 확인한다.
+
+**12. 의존성은 다시 설치해도 같은 결과가 나오게 고정하고, 도구와 분리한다.**
+
+- 락파일은 `pnpm-lock.yaml`만 커밋한다. `package-lock.json` 같은 다른 락파일을 섞지 않는다.
+- `three`, `@pixiv/three-vrm` 같은 핵심 3D 패키지는 `^`나 `~` 없이 정확한 버전으로 적는다.
+- Blender의 `bpy` 같은 GPL 계열 도구([이슈 #6](https://github.com/ooMia/avatar-kit/issues/6))는 `package.json`, 락파일, 웹 번들 어디에도 넣지 않는다.
+
 ## PR 본문
 
 [PR 템플릿](.github/pull_request_template.md)의 제목을 그대로 두고 모두 채운다. API나 CLI로 PR을 만들면 템플릿이 자동으로 들어가지 않으므로 직접 옮긴다. 문서만 바꾼 PR처럼 맞지 않는 항목은 지우지 않고 `해당 없음: 이유`로 적는다.
