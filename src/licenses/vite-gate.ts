@@ -20,5 +20,6 @@ export function licenseGate(root: string) {
       const problems = buildNotices(root);
       if (problems.length) throw new Error(['에셋 라이선스 문제로 시작하지 않았습니다.', ...problems].join('\n- '));
     },
+    writeBundle(): void {},
   };
 }

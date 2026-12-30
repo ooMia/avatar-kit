@@ -1,6 +1,7 @@
 // Vite를 설치하지 않고, Vite가 부르는 자리에서 검사가 멈추는지만 본다. 진짜 Vite는 tools/app/check-gate.js가 실행한다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -53,6 +54,35 @@ test('a clean project starts with freshly made notices', t => {
     assert.equal(existsSync(join(root, 'public/licenses/NOTICE.txt')), true);
     assert.equal(existsSync(join(root, 'public/licenses/credits.json')), true);
   }
+});
+
+/** 완성된 앱에 파일을 넣고 마지막 검사를 돌린다. recorded는 매니페스트에 적을 파일 내용이다. */
+function finish(t, files, recorded = []) {
+  const root = makeProject(t);
+  const manifest = recorded.map(text => ({ sha256: createHash('sha256').update(text).digest('hex') }));
+  writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify(manifest));
+  mkdirSync(join(root, 'dist/licenses'), { recursive: true });
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'dist', name), text);
+  return { root, check: () => licenseGate(root).writeBundle() };
+}
+
+test('a file without a record in the finished app fails the build and removes the app', t => {
+  for (const name of ['hat-1a2b.png', 'NOTICE.txt', 'licenses/avatar.vrm']) {
+    const { root, check } = finish(t, { [name]: 'hat' }, ['shoes']);
+    assert.throws(check, error => error.message.includes(`dist/${name}: `));
+    assert.equal(existsSync(join(root, 'dist')), false);
+  }
+});
+
+test('code, notices and recorded files may be in the finished app', t => {
+  const files = { 'index.html': 'h', 'app.js': 'j', 'app.css': 'c', 'licenses/NOTICE.txt': 'n', 'licenses/credits.json': '[]', 'hat-1a2b.png': 'hat' };
+  const { root, check } = finish(t, files, ['hat']);
+  assert.doesNotThrow(check);
+  assert.equal(existsSync(join(root, 'dist/hat-1a2b.png')), true);
+});
+
+test('small files stay separate files and the app always goes to dist', t => {
+  assert.deepEqual(start(makeProject(t), 'build'), { build: { assetsInlineLimit: 0, outDir: 'dist' } });
 });
 
 test('the app settings check licenses for building and developing, not for previewing', () => {

@@ -10,6 +10,8 @@ const without = (item, key) => Object.fromEntries(Object.entries(item).filter(([
 const publicCredit = { ...creditNeeded.credit, modifications: creditNeeded.modifications };
 const withCredit = change => ({ ...creditNeeded, credit: { ...creditNeeded.credit, ...change } });
 
+const noCreditHat = { ...creditNotNeeded, name: 'hat' };
+
 /** 같은 기록을 본체로도, 부품으로도 넣어 본다. 이유는 정확히 하나여야 한다. */
 function assertRejected(item, reason) {
   const asBody = { ...creditNotNeeded, license_evidence_ref: undefined, ...item };
@@ -78,7 +80,7 @@ test('an asset without any source is rejected', () => {
 test('writing unknown is the same as leaving a text empty', () => {
   for (const value of ['unknown', ' Unknown ']) {
     assert.match(checkAsset({ ...creditNotNeeded, source_tool: value }).join(), /^avatar-base: source_url/);
-    assertRejected({ ...creditNeeded, credit_required: false, license_evidence_ref: value }, /license_evidence_ref/);
+    assertRejected({ ...noCreditHat, license_evidence_ref: value }, /license_evidence_ref/);
     assertRejected(withCredit({ license: value }), /credit\.license/);
     assertRejected(withCredit({ copyright_notice: value }), /credit\.copyright_notice/);
     assertRejected({ ...creditNeeded, modifications: [value] }, /modifications/);
@@ -93,7 +95,40 @@ test('credit_required must be a real boolean', () => {
 
 test('no credit needs a reference to the evidence', () => {
   for (const value of ['', '  ', null, undefined]) {
-    assertRejected({ ...creditNeeded, credit_required: false, license_evidence_ref: value }, /license_evidence_ref/);
+    assertRejected({ ...noCreditHat, license_evidence_ref: value }, /license_evidence_ref/);
+  }
+});
+
+test('the license must be known even when no credit is needed', () => {
+  for (const field of ['license', 'license_url']) {
+    for (const value of ['', 'unknown', null, undefined]) {
+      // 본체의 칸이 부품을 채워 주지 않는지도 assertRejected가 함께 본다.
+      assertRejected({ ...noCreditHat, [field]: value }, new RegExp(`false인데 ${field}이`));
+    }
+  }
+});
+
+/** 같은 라이선스를 저작자 표시가 필요한 기록과 필요 없는 기록에 적어 본다. */
+const bothWays = (license, license_url, change) => [
+  { ...withCredit({ license, license_url }), ...change },
+  { ...noCreditHat, license, license_url, ...change },
+];
+const BY = 'https://creativecommons.org/licenses/by/4.0/';
+
+test('a non-commercial CC license cannot be recorded as commercial', () => {
+  const names = [['CC-BY-NC-4.0', BY], ['cc_by_nc_sa', BY], ['Creative Commons NonCommercial', BY], ['CC BY', 'https://creativecommons.org/licenses/by-nc/4.0/']];
+  for (const [license, url] of names) {
+    for (const item of bothWays(license, url)) assertRejected(item, /NC/);
+  }
+  for (const item of bothWays('CC-BY-SA-4.0', BY)) assert.deepEqual(checkAsset(withBody(item)), []);
+  for (const item of bothWays('NC Studio License', 'https://example.com/nc')) assert.deepEqual(checkAsset(withBody(item)), []);
+});
+
+test('a CC license that forbids sharing changes cannot be recorded with changes', () => {
+  const changed = { modifications: ['Recolored'] };
+  for (const [license, url] of [['CC-BY-ND-4.0', BY], ['CC NoDerivatives', BY], ['CC BY', 'https://creativecommons.org/licenses/by-nd/4.0/']]) {
+    for (const item of bothWays(license, url, changed)) assertRejected(item, /ND/);
+    for (const item of bothWays(license, url, { modifications: [] })) assert.deepEqual(checkAsset(withBody(item)), []);
   }
 });
 

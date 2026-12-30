@@ -12,6 +12,8 @@ import { buildNotices } from '../../src/licenses/build.ts';
 
 const readFixture = name => JSON.parse(readFileSync(new URL(`../fixtures/${name}`, import.meta.url)));
 const { creditNotNeeded, creditNeeded } = readFixture('assets.json');
+/** 저작자 표시가 필요한 모델의 기록. 라이선스 주소는 모델에 적힌 것과 같다. */
+const creditedModel = { ...creditNeeded, credit: { ...creditNeeded.credit, license_url: creditNotNeeded.license_url } };
 const real = readFixture('vrm-extensions.json');
 const CLI = join(import.meta.dirname, '../../src/licenses/cli.ts');
 
@@ -104,7 +106,12 @@ test('real VRM 1.0 metadata passes with a matching record', t => {
   const { otherLicenseUrl } = real['AvatarSample_B.vrm'].extensions.VRMC_vrm.meta;
   assert.deepEqual(checkModel(t, real['AvatarSample_B.vrm'].extensions,
     { other_license: { url: otherLicenseUrl, checked_on: '2026-12-30', restrictions: ['No CC0 redistribution'] } }), []);
-  assert.deepEqual(checkModel(t, real['Seed-san.vrm'].extensions, creditNeeded), []);
+  assert.deepEqual(checkModel(t, real['Seed-san.vrm'].extensions, creditedModel), []);
+});
+
+test('the recorded license address must be the one written in the model', t => {
+  assertOneProblem(checkModel(t, real['Seed-san.vrm'].extensions, creditNeeded), /license_url/);
+  assertOneProblem(checkModel(t, vrmWith({}), { license_url: 'https://example.com/license' }), /license_url/);
 });
 
 test('a familiar file name does not hide VRM 0.x metadata', t => {
