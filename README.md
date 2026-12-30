@@ -20,3 +20,22 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6를 실행한다. DO
 | `springSubstep` | 용수철과 감쇠로 목표를 따라간다 | 기계처럼 즉시 멈추거나 계속 흔들린다 |
 
 검증 범위는 CPU 신호까지다. 실제 모델의 입 닫힘과 발화 지연은 후속 단계에서 확인한다.
+
+## PR 검사
+
+테스트가 통과하는지뿐 아니라, 코드가 망가졌을 때 테스트가 실패하는지도 확인한다. 결정한 이유는 [이슈 #9](https://github.com/ooMia/avatar-kit/issues/9)에 있다.
+
+| 검사 | 하는 일 | 결과 |
+| --- | --- | --- |
+| 핵심 계약 | `tools/verify/contracts.json`에 적힌 코드를 하나씩 망가뜨린다 | 테스트가 놓치면 실패 |
+| 바뀐 줄 | 이번에 바뀐 `src/` 줄을 하나씩 지운다 | 놓치거나 끝나지 않으면 경고 |
+| 새 테스트 | 이전 `src/`에서 새 테스트를 다시 실행한다 | 실패한 적이 없으면 경고 |
+| StrykerJS | `src/`나 StrykerJS 설정이 바뀐 PR에서 연산자와 조건을 자동으로 바꾼다 | 살아남으면 경고 |
+
+앞의 세 가지는 설치 없이 `node --run verify`로 실행한다. 커밋된 내용만 검사하며, 다른 커밋과 비교하려면 `node --run verify -- main HEAD`처럼 적는다. 코드를 고쳐 계약의 `find`가 맞지 않게 되면 검사가 실패하므로 `contracts.json`도 함께 고친다.
+
+계약을 그만둘 때는 목록에서 지우지 말고 `"retired": "이유"`를 적는다. 이유 없이 사라지면 검사가 실패한다. `todo`나 `skip` 테스트는 실패해도 CI를 막지 못하므로 계약을 지키는 테스트로 세지 않는다.
+
+바뀐 줄 검사의 `오류`는 줄을 지우자 코드가 실행되지 않았다는 뜻이다. 테스트가 틀린 값을 알아챘다는 증거가 아니다.
+
+StrykerJS는 `tools/mutation/`에서 `pnpm install --frozen-lockfile`을 한 뒤, 저장소 맨 위에서 `./tools/mutation/node_modules/.bin/stryker run tools/mutation/stryker.json`으로 실행한다.

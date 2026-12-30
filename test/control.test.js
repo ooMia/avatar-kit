@@ -222,3 +222,17 @@ test('T5 a first frame without a finite time is rejected', () => {
   }
   assert.equal(step(createState(), mock(0), fixedDt).state.lastTimestampMs, 0);
 });
+
+test('T2 turning the other way mirrors the motion within the same limits', () => {
+  for (const axis of ['yaw', 'pitch']) {
+    const right = trace(60, 2, axis, () => .35), left = trace(60, 2, axis, () => -.35);
+    bones.forEach((bone, i) => {
+      assert.ok(left[i].every(value => Math.abs(value) <= limits[i]));
+      assert.ok(left[i].every((value, n) => value === -right[i][n]), bone);
+    });
+  }
+  assert.deepEqual(step(createState(), mock(0,{x:-1}), fixedDt).translation, [-.1,0,0]);
+  const atLimit = createState();
+  atLimit.axes.neck[1] = { target:-.26, value:-.26, velocity:-1 };
+  assert.equal(step(atLimit, mock(0,{yaw:-.35}), fixedDt).state.axes.neck[1].velocity, 0);
+});

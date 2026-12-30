@@ -1,0 +1,65 @@
+[
+  {
+    "id": "S1-1a",
+    "rule": "들어온 말하기용 입 모양 값이 사실상 0(0.0001 이하)이면 정확히 0이 된다",
+    "file": "src/control-core.ts",
+    "find": "value <= 1e-4 ? 0 : value",
+    "replace": "value"
+  },
+  {
+    "id": "S1-1b",
+    "rule": "감정은 말하기용 입 모양 값을 바꾸지 않는다",
+    "file": "src/control-core.ts",
+    "find": "if (emotionTag) result.emotion[emotionTag] ??= 1;",
+    "replace": "if (emotionTag) { result.emotion[emotionTag] ??= 1; result.vowels.aa = 1; }"
+  },
+  {
+    "id": "S1-2a",
+    "rule": "눈 깜빡임 값은 0~1을 벗어나지 않는다",
+    "file": "src/control-core.ts",
+    "find": "result.blink = weight(result.blink);",
+    "replace": ""
+  },
+  {
+    "id": "S1-2b",
+    "rule": "관절의 각 축은 그 관절에 정해진 각도를 넘지 않는다",
+    "file": "src/control-core.ts",
+    "find": "clamp(axis.value + velocity * fixedDt, bone.limitRad)",
+    "replace": "axis.value + velocity * fixedDt"
+  },
+  {
+    "id": "S1-2d",
+    "rule": "음수 방향(양수의 반대쪽)으로 움직일 때도 S1-2b의 각도를 넘지 않는다",
+    "file": "src/control-core.ts",
+    "find": "clamp(axis.value + velocity * fixedDt, bone.limitRad)",
+    "replace": "Math.min(bone.limitRad, axis.value + velocity * fixedDt)"
+  },
+  {
+    "id": "S1-2c",
+    "rule": "NaN이나 Infinity인 각도는 0(정면)으로 보고 계산한다",
+    "file": "src/control-core.ts",
+    "find": "finite(inputRad)",
+    "replace": "inputRad"
+  },
+  {
+    "id": "S1-3a",
+    "rule": "시각이 NaN이나 Infinity인 첫 프레임은 거절한다",
+    "file": "src/control-core.ts",
+    "find": "if (!Number.isFinite(timestampMs)) return false;",
+    "replace": ""
+  },
+  {
+    "id": "S1-3b",
+    "rule": "마지막으로 받은 시각과 같거나 더 이른 프레임은 거절한다",
+    "file": "src/control-core.ts",
+    "find": "timestampMs > lastTimestampMs",
+    "replace": "true"
+  },
+  {
+    "id": "S1-3c",
+    "rule": "초당 30프레임 이상이면 프레임 간격이 달라도 지난 시간만큼 움직인다(차이는 1/120초 이내)",
+    "file": "src/control-core.ts",
+    "find": "remainderSec: total - substeps * fixedDt",
+    "replace": "remainderSec: 0"
+  }
+]

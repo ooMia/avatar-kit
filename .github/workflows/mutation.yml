@@ -1,0 +1,32 @@
+name: Mutation (warning only)
+# src/를 바꾼 PR에서 돌린다. 설정이 고장 난 채 병합되지 않도록 StrykerJS 설정을 바꾼 PR에서도 돌린다.
+on:
+  pull_request:
+    paths: ['src/**', 'tools/mutation/**', '.github/workflows/mutation.yml']
+permissions:
+  contents: read
+jobs:
+  stryker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: tools/mutation/package.json
+      # pnpm은 설치 스크립트를 가진 패키지가 들어오면 실행하지 않고 실패한다. --ignore-scripts를 붙이면 그 실패가 숨는다.
+      - run: pnpm install --frozen-lockfile
+        working-directory: tools/mutation
+      # 살아남은 변이가 있어도 실패하지 않는다. 결과는 실행 요약에서 읽는다.
+      - shell: bash
+        run: |
+          ./tools/mutation/node_modules/.bin/stryker run tools/mutation/stryker.json | tee mutation.txt
+          { echo '```text'; cat mutation.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if grep -qE '\[(Survived|NoCoverage)\]' mutation.txt; then
+            echo '::warning::테스트가 놓친 변이가 있습니다. 실행 요약을 확인해 주세요.'
+          fi

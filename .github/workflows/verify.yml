@@ -1,0 +1,18 @@
+name: Verify Tests
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  # 병합을 막는 검사. 모든 PR에서 돌아야 필수 검사로 지정했을 때 멈춰 있지 않는다.
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # PR을 합친 상태(HEAD)와 합치기 전 main(HEAD^1)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --run verify -- HEAD^1 HEAD
