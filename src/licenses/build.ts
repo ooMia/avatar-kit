@@ -57,14 +57,12 @@ function checkFiles(assetsDir: string, assets: Json[]): string[] {
 }
 
 /**
- * public/에 우리가 만든 고지 두 개 말고 다른 파일이 있는지 본다.
+ * public/에 파일이 있는지 본다. 이전 고지 두 개는 buildNotices가 먼저 지웠으므로, 여기 남은 것은 모두 사람이 넣은 파일이다.
  * 없으면 Vite가 public/의 파일을 앱에 그대로 복사해, 모델을 여기에 넣는 것만으로 검사를 피하게 된다.
  */
 function checkPublic(publicDir: string): string[] {
   if (!existsSync(publicDir)) return [];
-  const allowed = [NOTICE, CREDITS].map(name => `licenses/${name}`);
-  return listFiles(publicDir).filter(file => !allowed.includes(file))
-    .map(file => `public/${file}: 검사 없이 앱에 들어가는 위치. assets/로 옮기고 ${MANIFEST}에 적기`);
+  return listFiles(publicDir).map(file => `public/${file}: 검사 없이 앱에 들어가는 위치. assets/로 옮기고 ${MANIFEST}에 적기`);
 }
 
 /** 하위 폴더까지 모든 파일의 경로를 모은다. Windows에서도 매니페스트처럼 "/"로 적는다. */

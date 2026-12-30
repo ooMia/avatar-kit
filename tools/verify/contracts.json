@@ -269,8 +269,8 @@
     "id": "S3-1d",
     "rule": "public/에 고지 파일 두 개가 아닌 파일이 있으면 거절한다",
     "file": "src/licenses/build.ts",
-    "find": "file => !allowed.includes(file)",
-    "replace": "() => false"
+    "find": "...checkPublic(join(root, 'public'))",
+    "replace": ""
   },
   {
     "id": "S3-1e",
