@@ -12,6 +12,7 @@
     "commercial_use": "allow",
     "modification": "allow",
     "redistribution": "allow",
+    "modifications": [],
     "credit_required": false,
     "license_evidence_ref": "PRIVATE-TERMS-1",
     "third_party_parts": []
@@ -22,6 +23,7 @@
     "commercial_use": "allow",
     "modification": "allow",
     "redistribution": "allow",
+    "modifications": ["Recolored", "Resized"],
     "credit_required": true,
     "license_evidence_ref": "PRIVATE-RECEIPT-2",
     "credit": {
@@ -30,7 +32,6 @@
       "source_url": "https://example.com/hat",
       "license": "CC-BY-4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
-      "modifications": ["Recolored", "Resized"],
       "attribution_text": "Hat © Hat Studio, licensed under CC BY 4.0. Changes were made.",
       "copyright_notice": "© 2026 Hat Studio",
       "disclaimer_notice": null,

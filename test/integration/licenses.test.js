@@ -152,6 +152,24 @@ test('the record cannot allow more than the model does', t => {
   }
 });
 
+test('redistributing a changed model needs its own permission', t => {
+  const changed = { modifications: ['Recolored'] };
+  const model = vrmWith({ modification: 'allowModification' });
+  assertOneProblem(checkModel(t, model, changed), /allowModificationRedistribution/);
+  assert.deepEqual(checkModel(t, model), []);
+  assert.deepEqual(checkModel(t, model, { ...changed, redistribution: 'disallow' }), []);
+  assert.deepEqual(checkModel(t, vrmWith({ modification: 'allowModificationRedistribution' }), changed), []);
+});
+
+test('extra license fields that are not text are rejected, not ignored', t => {
+  for (const field of ['otherLicenseUrl', 'thirdPartyLicenses']) {
+    for (const value of [['https://example.com/terms'], {}, 7, null]) {
+      assertOneProblem(checkModel(t, vrmWith({ [field]: value })), new RegExp(field));
+    }
+    assert.deepEqual(checkModel(t, vrmWith({ [field]: '' })), []);
+  }
+});
+
 test('a separate license needs a dated record of the same address and its restrictions', t => {
   const url = 'https://example.com/terms';
   const model = vrmWith({ otherLicenseUrl: url });
@@ -182,6 +200,10 @@ test('files and records must match one to one', t => {
   const files = { 'textures/skin.png': 'png' };
   assert.deepEqual(buildNotices(makeProject(t, [asset], files)), []);
   assertOneProblem(buildNotices(makeProject(t, [asset], { ...files, 'textures/new.png': 'png' })), /^textures\/new\.png: /);
+  const twin = { ...asset, asset_id: 'twin' };
+  assertOneProblem(buildNotices(makeProject(t, [asset, twin], files)), /^textures\/skin\.png: .*file/);
+  assertOneProblem(buildNotices(makeProject(t, [asset, { ...asset, file: 'b.png' }], { ...files, 'b.png': 'png' })), /^avatar-base: .*asset_id/);
+  assert.deepEqual(buildNotices(makeProject(t, [asset, { ...twin, file: 'b.png' }], { ...files, 'b.png': 'png' })), []);
   assertOneProblem(buildNotices(makeProject(t, [asset])), /파일이 없음/);
   assertOneProblem(buildNotices(makeProject(t, [{ ...asset, file: undefined }])), /파일이 없음/);
   assertOneProblem(buildNotices(makeProject(t, [{ ...asset, file: '../assets/textures/skin.png' }], {})), /파일이 없음/);
@@ -198,6 +220,25 @@ test('a manifest that is not a list is rejected', t => {
   assertOneProblem(buildNotices(makeProject(t, { assets: [] })), /목록/);
 });
 
+test('a failed check leaves no notice from an earlier run', t => {
+  const asset = { ...creditNotNeeded, file: 'hat.png', sha256: sha256('png') };
+  const root = makeProject(t, [asset], { 'hat.png': 'png' });
+  const left = () => ['NOTICE.txt', 'credits.json'].filter(name => existsSync(join(root, 'public/licenses', name)));
+  const rewrite = text => writeFileSync(join(root, 'assets/licenses.manifest.json'), text);
+
+  assert.deepEqual(buildNotices(root), []);
+  assert.deepEqual(left(), ['NOTICE.txt', 'credits.json']);
+  rewrite(JSON.stringify([{ ...asset, commercial_use: 'unknown' }]));
+  assert.equal(buildNotices(root).length, 1);
+  assert.deepEqual(left(), []);
+
+  rewrite(JSON.stringify([asset]));
+  assert.deepEqual(buildNotices(root), []);
+  rewrite('[');
+  assert.throws(() => buildNotices(root));
+  assert.deepEqual(left(), []);
+});
+
 test('the command writes both files only when every asset passes', t => {
   const run = root => spawnSync(process.execPath, [CLI], { cwd: root, encoding: 'utf8' });
   const output = (root, name) => join(root, 'public/licenses', name);
@@ -211,7 +252,7 @@ test('the command writes both files only when every asset passes', t => {
   const good = makeProject(t, [asset], { 'hat.png': 'png' });
   assert.equal(run(good).status, 0);
   assert.match(readFileSync(output(good, 'NOTICE.txt'), 'utf8'), /^Hat © Hat Studio/);
-  assert.deepEqual(JSON.parse(readFileSync(output(good, 'credits.json'), 'utf8')), [creditNeeded.credit]);
+  assert.deepEqual(JSON.parse(readFileSync(output(good, 'credits.json'), 'utf8')), [{ ...creditNeeded.credit, modifications: creditNeeded.modifications }]);
 
   const bad = makeProject(t, [{ ...asset, commercial_use: 'unknown' }], { 'hat.png': 'png' });
   const refused = run(bad);

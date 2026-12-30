@@ -6,6 +6,8 @@ import { collectCredits, creditsJson, noticeText } from '../../src/licenses/noti
 
 const { creditNotNeeded, creditNeeded } = JSON.parse(readFileSync(new URL('../fixtures/assets.json', import.meta.url)));
 const without = (item, key) => Object.fromEntries(Object.entries(item).filter(([name]) => name !== key));
+/** 고지에 나가야 하는 모양. 바꾼 내용은 credit 밖에 적혀 있다. */
+const publicCredit = { ...creditNeeded.credit, modifications: creditNeeded.modifications };
 const withCredit = change => ({ ...creditNeeded, credit: { ...creditNeeded.credit, ...change } });
 
 /** 같은 기록을 본체로도, 부품으로도 넣어 본다. 이유는 정확히 하나여야 한다. */
@@ -23,7 +25,7 @@ function assertRejected(item, reason) {
 test('complete records pass, with or without credit', () => {
   assert.deepEqual(checkAsset(creditNotNeeded), []);
   assert.deepEqual(checkAsset({ ...creditNotNeeded, third_party_parts: [creditNeeded, { ...creditNotNeeded, name: 'shoes' }] }), []);
-  assert.deepEqual(checkAsset(withBody(withCredit({ modifications: [] }))), []);
+  assert.deepEqual(checkAsset(withBody({ ...creditNeeded, modifications: [] })), []);
 });
 const withBody = item => ({ ...creditNotNeeded, ...item });
 
@@ -37,13 +39,34 @@ test('modification and redistribution must be decided', () => {
   for (const field of ['modification', 'redistribution']) {
     assert.deepEqual(checkAsset({ ...creditNotNeeded, [field]: 'disallow' }), []);
     for (const value of ['unknown', null, undefined]) {
-      assertRejected({ ...creditNeeded, credit: { ...creditNeeded.credit, modifications: [] }, [field]: value }, new RegExp(field));
+      assertRejected({ ...creditNeeded, modifications: [], [field]: value }, new RegExp(field));
     }
   }
 });
 
 test('changing an asset that forbids changes is rejected', () => {
-  assertRejected({ ...creditNeeded, modification: 'disallow' }, /credit\.modifications/);
+  assertRejected({ ...creditNeeded, modification: 'disallow' }, /modifications/);
+  const noCredit = { ...creditNotNeeded, name: 'hat', modification: 'disallow' };
+  assert.deepEqual(checkAsset(noCredit), []);
+  assertRejected({ ...noCredit, modifications: ['Recolored'] }, /modifications/);
+});
+
+test('what was changed must be listed even when no credit is needed', () => {
+  for (const value of ['Recolored', [''], null, undefined]) {
+    assertRejected({ ...creditNeeded, modifications: value }, /modifications/);
+    assertRejected({ ...creditNotNeeded, name: 'hat', modifications: value }, /modifications/);
+  }
+});
+
+test('assets and parts need a name to be traced', () => {
+  for (const value of [undefined, null, '', 'unknown', 7]) {
+    const body = checkAsset({ ...creditNotNeeded, asset_id: value });
+    assert.equal(body.length, 1);
+    assert.match(body[0], /asset_id/);
+    const part = checkAsset({ ...creditNotNeeded, third_party_parts: [creditNeeded, { ...creditNeeded, name: value }] });
+    assert.equal(part.length, 1);
+    assert.match(part[0], /^avatar-base › 2번째 부품: name/);
+  }
 });
 
 test('an asset without any source is rejected', () => {
@@ -58,7 +81,7 @@ test('writing unknown is the same as leaving a text empty', () => {
     assertRejected({ ...creditNeeded, credit_required: false, license_evidence_ref: value }, /license_evidence_ref/);
     assertRejected(withCredit({ license: value }), /credit\.license/);
     assertRejected(withCredit({ copyright_notice: value }), /credit\.copyright_notice/);
-    assertRejected(withCredit({ modifications: [value] }), /credit\.modifications/);
+    assertRejected({ ...creditNeeded, modifications: [value] }, /modifications/);
   }
 });
 
@@ -78,7 +101,6 @@ test('credit needs every field that the notice must show', () => {
   for (const field of ['title', 'author', 'source_url', 'license', 'license_url', 'attribution_text']) {
     for (const value of ['', null, undefined]) assertRejected(withCredit({ [field]: value }), new RegExp(`credit\\.${field}`));
   }
-  for (const value of ['Recolored', [''], undefined]) assertRejected(withCredit({ modifications: value }), /credit\.modifications/);
   for (const value of ['yes', undefined]) assertRejected(withCredit({ non_affiliation: value }), /credit\.non_affiliation/);
 });
 
@@ -113,13 +135,13 @@ test('only assets that need credit are listed, body before parts, in manifest or
 test('public files carry the credit fields and nothing else', () => {
   const leaky = withCredit({ license_evidence_ref: 'PRIVATE-3', receipt: 'PRIVATE-4' });
   const credits = collectCredits([{ ...creditNotNeeded, third_party_parts: [leaky] }]);
-  assert.deepEqual(credits, [creditNeeded.credit]);
-  assert.deepEqual(JSON.parse(creditsJson(credits)), [creditNeeded.credit]);
+  assert.deepEqual(credits, [publicCredit]);
+  assert.deepEqual(JSON.parse(creditsJson(credits)), [publicCredit]);
   assert.doesNotMatch(creditsJson(credits) + noticeText(credits), /PRIVATE|license_evidence_ref/);
 });
 
 test('the notice shows author, source, license and changes', () => {
-  assert.equal(noticeText([creditNeeded.credit]), `Hat © Hat Studio, licensed under CC BY 4.0. Changes were made.
+  assert.equal(noticeText([publicCredit]), `Hat © Hat Studio, licensed under CC BY 4.0. Changes were made.
 Title: Hat
 Author: Hat Studio
 Source: https://example.com/hat
@@ -127,8 +149,8 @@ License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
 Changes: Recolored; Resized
 Copyright: © 2026 Hat Studio
 `);
-  const unchanged = { ...creditNeeded.credit, modifications: [], copyright_notice: null, disclaimer_notice: 'No warranty' };
-  const lines = noticeText([creditNeeded.credit, unchanged]).split('\n');
+  const unchanged = { ...publicCredit, modifications: [], copyright_notice: null, disclaimer_notice: 'No warranty' };
+  const lines = noticeText([publicCredit, unchanged]).split('\n');
   assert.equal(lines.filter(line => line === '').length, 2); // 항목 사이 한 줄, 파일 끝 한 줄
   assert.deepEqual(lines.slice(-4), ['License: CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)', 'Changes: none', 'Disclaimer: No warranty', '']);
 });
