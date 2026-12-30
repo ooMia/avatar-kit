@@ -164,7 +164,7 @@
     "id": "S2-4c",
     "rule": "CC 라이선스는 표준 이름과 그에 맞는 주소로만 받는다",
     "file": "src/licenses/manifest.ts",
-    "find": "!address || !license_url.startsWith(address)",
+    "find": "!address || !matchesCcAddress(license_url, address)",
     "replace": "false"
   },
   {

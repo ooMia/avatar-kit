@@ -46,7 +46,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | --- | --- |
 | `asset_id`, `file`, `sha256` | 이름, `assets/`부터의 경로, 파일 해시. 부품은 `name`만 적는다 |
 | `source_url` 또는 `source_tool` | 받은 곳이나 만든 도구 |
-| `license`, `license_url` | 라이선스 이름과 웹 주소. CC는 `CC-BY-4.0`처럼 [표준 이름](https://spdx.org/licenses/)과 creativecommons.org 주소로 적는다. `credit_required`가 `true`면 `credit` 안에 적는다. VRM 모델의 주소는 `https://vrm.dev/licenses/1.0/`이다 |
+| `license`, `license_url` | 라이선스 이름과 웹 주소. CC는 `CC-BY-4.0`처럼 [SPDX v3.29.0](https://github.com/spdx/license-list-data/blob/v3.29.0/json/licenses.json)의 CC BY 계열 또는 CC0-1.0 이름과 판본·지역이 일치하는 creativecommons.org 주소(기본 주소, deed 또는 legalcode 번역 포함)로 적는다. `credit_required`가 `true`면 `credit` 안에 적는다. VRM 모델의 주소는 `https://vrm.dev/licenses/1.0/`이다 |
 | `commercial_use` | `"allow"`만 통과한다 |
 | `modification`, `redistribution` | `"allow"`나 `"disallow"`. 모르면 통과하지 못한다 |
 | `modifications` | 우리가 바꾼 내용의 목록. 바꾸지 않았으면 `[]`. 고지에도 나간다 |

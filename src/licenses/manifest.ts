@@ -104,7 +104,7 @@ function checkCreativeCommons(item: Json): string[] {
   if (!/(?<![a-z])cc(?![a-z])|(?<![a-z])ccby|creative[\s_-]*commons/i.test(`${license} ${license_url}`)) return [];
 
   const address = ccAddress(license);
-  if (!address || !license_url.startsWith(address)) {
+  if (!address || !matchesCcAddress(license_url, address)) {
     return ['CC 라이선스는 "CC-BY-4.0" 같은 표준 이름과 그에 맞는 creativecommons.org 주소로 적기'];
   }
   const problems: string[] = [];
@@ -114,15 +114,36 @@ function checkCreativeCommons(item: Json): string[] {
   return problems;
 }
 
-/**
- * CC 표준 이름(SPDX)에 맞는 공식 주소. 표준 이름이 아니면 undefined다.
- * 없으면 "CC BY Non Commercial"처럼 풀어 쓴 이름에서 금지 표시를 놓친다. 예: CC-BY-NC-2.0-UK → …/licenses/by-nc/2.0/uk/
- */
+// SPDX v3.29.0의 CC-BY 계열. 이름 모양만 보면 존재하지 않는 버전과 지역 조합도 통과한다.
+// https://github.com/spdx/license-list-data/blob/v3.29.0/json/licenses.json
+const CC_EDITIONS: Record<string, string[]> = {
+  'BY': ['1.0', '2.0', '2.5', '2.5-AU', '3.0', '3.0-AT', '3.0-AU', '3.0-DE', '3.0-IGO', '3.0-NL', '3.0-US', '4.0'],
+  'BY-NC': ['1.0', '2.0', '2.5', '3.0', '3.0-DE', '3.0-IGO', '4.0'],
+  'BY-NC-ND': ['1.0', '2.0', '2.5', '3.0', '3.0-DE', '3.0-IGO', '4.0'],
+  'BY-NC-SA': ['1.0', '2.0', '2.0-DE', '2.0-FR', '2.0-UK', '2.5', '3.0', '3.0-DE', '3.0-IGO', '4.0'],
+  'BY-ND': ['1.0', '2.0', '2.5', '3.0', '3.0-DE', '4.0'],
+  'BY-SA': ['1.0', '2.0', '2.0-UK', '2.1-JP', '2.5', '3.0', '3.0-AT', '3.0-DE', '3.0-IGO', '4.0'],
+};
+
+/** 등록된 판본의 공식 주소를 만든다. 예를 들어 3.0-DE는 3.0/de/에 해당한다. */
 function ccAddress(license: string): string | undefined {
   if (license === 'CC0-1.0') return 'https://creativecommons.org/publicdomain/zero/1.0/';
-  const [, kind, version, region] = license.match(/^CC-(BY(?:-NC)?(?:-SA|-ND)?)-(\d\.\d)(-[A-Z]{2,3})?$/) ?? [];
-  if (!kind) return undefined;
-  return `https://creativecommons.org/licenses/${kind.toLowerCase()}/${version}/${region ? `${region.slice(1).toLowerCase()}/` : ''}`;
+  // 1.0의 공식 경로에만 ND와 NC가 식별자와 반대 순서로 나온다.
+  if (license === 'CC-BY-NC-ND-1.0') return 'https://creativecommons.org/licenses/by-nd-nc/1.0/';
+  const [, kind, edition] = license.match(/^CC-(BY[A-Z-]*)-(\d.*)$/) ?? [];
+  if (!CC_EDITIONS[kind]?.includes(edition)) return undefined;
+  const path = edition.toLowerCase().replace('-', '/');
+  return `https://creativecommons.org/licenses/${kind.toLowerCase()}/${path}/`;
+}
+
+/** 기본 주소와 번역된 요약·법문만 허용한다. 접두사만 비교하면 다른 지역판 주소도 일치한다. */
+function matchesCcAddress(url: string, address: string): boolean {
+  if (!url.startsWith(address)) return false;
+  const { origin, pathname } = new URL(url);
+  const page = origin + pathname;
+  if (!page.startsWith(address)) return false;
+  const suffix = page.slice(address.length);
+  return suffix === '' || /^(deed|legalcode)(?:\.[a-zA-Z0-9_-]+)?$/.test(suffix);
 }
 
 /** 우리가 바꾼 내용이 하나라도 적혀 있는지 본다. */
