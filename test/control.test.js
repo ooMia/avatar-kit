@@ -184,3 +184,26 @@ test('T6 per-axis limits are not a total rotation limit', () => {
     assert.ok(Math.abs(angle(out.rotation[bone]) - total) < .001);
   });
 });
+
+test('T1 attack limits how fast the target itself moves', () => {
+  const { target } = step(createState(), mock(0,{yaw:1.2}), fixedDt).state.axes.head[1];
+  assert.ok(Math.abs(target - 2 * Math.PI * fixedDt / .2) < 1e-12);
+});
+
+test('T2 a joint limit drops outward velocity and keeps inward velocity', () => {
+  const atLimit = velocity => {
+    const state = createState();
+    state.axes.neck[1] = { target:.26, value:.26, velocity };
+    return step(state, mock(0,{yaw:.35}), fixedDt).state.axes.neck[1];
+  };
+  assert.deepEqual(atLimit(1), { target:.26, value:.26, velocity:0 });
+  const inward = atLimit(-1);
+  assert.ok(inward.velocity < 0 && inward.value < .26);
+});
+
+test('T5 one frame runs at most four substeps and carries the rest', () => {
+  const start = createState();
+  const out = step({ ...start, remainderSec:fixedDt }, mock(0,{yaw:.35}), 1/30);
+  assert.deepEqual(out.state.axes, step(start, mock(0,{yaw:.35}), 1/30).state.axes);
+  assert.ok(Math.abs(out.state.remainderSec - fixedDt) < 1e-12);
+});

@@ -31,12 +31,19 @@ export interface AvatarControlFrame {
 }
 export type ChainBone = 'head' | 'neck' | 'upperChest';
 
+export interface BoneParams {
+  weight: number;      // 머리 움직임 중 이 관절이 나눠 맡는 비율
+  stiffness: number;   // 목표로 당기는 세기. 클수록 빨리 따라간다
+  damping: number;     // 멈추려는 세기. 클수록 덜 흔들린다
+  // 축별 한계다. 총 회전각 한계가 아니므로 대각선 합성각은 더 크다(neck 0.26+0.26 → 약 0.367 rad).
+  limitRad: number;
+}
+
 export interface ControlCoreParams {
   gain: number;        // 진폭 증폭 (시작값 3.5)
   attackSec: number;   // ±π 전 구간 상승에 쓰는 창 (시작값 0.2s)
-  maxDtSec: number;    // dt 상한 (시작값 1/30)
-  // limitRad는 축별 한계다. 총 회전각 한계가 아니므로 대각선 합성각은 더 크다(neck 0.26+0.26 → 약 0.367 rad).
-  bones: Record<ChainBone, { weight: number; stiffness: number; damping: number; limitRad: number }>;
+  maxDtSec: number;    // dt 상한 (시작값 1/30). 4 × fixedDt보다 크게 두면 못 쓴 시간이 쌓인다
+  bones: Record<ChainBone, BoneParams>;
 }
 
 export const DEFAULT_PARAMS: ControlCoreParams = {
@@ -58,9 +65,10 @@ export const EULER_ORDER = 'YXZ' as const;
 const AXIS = () => ({ target: 0, value: 0, velocity: 0 });
 const finite = (v: number) => (Number.isFinite(v) ? v : 0);
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
-const bones: ChainBone[] = ['head', 'neck', 'upperChest'];
+const clampMove = (meters: number) => clamp(finite(meters), 0.1);
 const trio = (): Trio => [AXIS(), AXIS(), AXIS()];
 export const fixedDt = 1 / 120;
+const MAX_SUBSTEPS = 4; // 한 프레임에 계산할 최대 횟수
 type Vector = [number, number, number];
 
 export function createState(): ControlState {
@@ -70,12 +78,20 @@ export function createState(): ControlState {
   };
 }
 
-// Local qY * qX * qZ, returned as [x, y, z, w].
+/**
+ * [pitch, yaw, roll] 각도를 3D 엔진이 쓰는 쿼터니언 [x, y, z, w]로 바꾼다.
+ * 로컬 Y(yaw) → X(pitch) → Z(roll) 순서로 돌린 결과다. 식은 표준 변환 공식이며 직접 튜닝할 값은 없다.
+ */
 export function quaternionYXZ(rotation: Vector): [number, number, number, number] {
-  const [x, y, z] = rotation.map(v => finite(v) / 2);
-  const [a, b, c] = [x, y, z].map(Math.cos);
-  const [i, j, k] = [x, y, z].map(Math.sin);
-  return [i*b*c + a*j*k, a*j*c - i*b*k, a*b*k - i*j*c, a*b*c + i*j*k];
+  const [halfX, halfY, halfZ] = rotation.map(angle => finite(angle) / 2);
+  const cx = Math.cos(halfX), cy = Math.cos(halfY), cz = Math.cos(halfZ);
+  const sx = Math.sin(halfX), sy = Math.sin(halfY), sz = Math.sin(halfZ);
+  return [
+    sx*cy*cz + cx*sy*sz,
+    cx*sy*cz - sx*cy*sz,
+    cx*cy*sz - sx*sy*cz,
+    cx*cy*cz + sx*sy*sz,
+  ];
 }
 
 export function outputExpressions({ expressions, emotionTag }: AvatarControlFrame) {
@@ -94,39 +110,76 @@ export function outputExpressions({ expressions, emotionTag }: AvatarControlFram
   return result;
 }
 
+/** 이미 처리한 시각이거나 과거 시각, 숫자가 아닌 시각의 프레임은 받지 않는다. */
+function isNewFrame(lastTimestampMs: number | null, timestampMs: number): boolean {
+  if (!Number.isFinite(timestampMs)) return false;
+  return lastTimestampMs === null || timestampMs > lastTimestampMs;
+}
+
+/**
+ * 지난 시간을 1/120초짜리 계산 몇 번으로 나눌지 정한다. 화면 주사율이 달라도 같은 움직임이 나오게 한다.
+ * 1/120초가 안 되는 나머지는 다음 프레임으로 넘기고, 탭 전환처럼 긴 공백은 maxDtSec까지만 반영한다.
+ */
+function splitTime(carriedSec: number, dtRawSec: number, maxDtSec: number) {
+  const dt = Math.max(0, Math.min(finite(dtRawSec), maxDtSec));
+  const total = carriedSec + dt;
+  // 나머지가 1/120초에 아주 가까우면 반올림 때문에 5회가 될 수 있어 횟수도 제한한다.
+  const substeps = Math.min(MAX_SUBSTEPS, Math.floor(total / fixedDt));
+  return { substeps, remainderSec: total - substeps * fixedDt };
+}
+
+/** 목표가 한 번에 튀지 않도록, 1/120초 동안 maxChange까지만 최종 목표 쪽으로 옮긴다. */
+function moveToward(current: number, goal: number, maxChange: number): number {
+  return current + clamp(goal - current, maxChange);
+}
+
+/** 관절 하나의 한 축을 1/120초만큼 움직인다. 목표에 용수철로 매달려 있고, 감쇠가 흔들림을 줄인다. */
+function springSubstep(axis: AxisState, goal: number, maxTargetChange: number, bone: BoneParams): AxisState {
+  const target = moveToward(axis.target, goal, maxTargetChange);
+  const pull = bone.stiffness * (target - axis.value); // 목표에서 멀수록 세게 당긴다
+  const brake = bone.damping * axis.velocity;          // 빠를수록 세게 멈춘다
+  const velocity = axis.velocity + (pull - brake) * fixedDt;
+  const value = clamp(axis.value + velocity * fixedDt, bone.limitRad);
+
+  // 한계에 닿았다면 바깥으로 가던 중이므로 그 속도를 버린다. 안쪽으로 움직였다면 이미 한계에서 떨어져 있다.
+  const reachedLimit = Math.abs(value) === bone.limitRad;
+  return { target, value, velocity: reachedLimit ? 0 : velocity };
+}
+
+/** 입력 각도 하나를 이 관절이 맡을 목표 각도로 바꾸고, 정해진 횟수만큼 따라가게 한다. */
+function moveAxis(axis: AxisState, inputRad: number, substeps: number, bone: BoneParams, p: ControlCoreParams): AxisState {
+  const goal = clamp(finite(inputRad) * p.gain * bone.weight, bone.limitRad);
+  const maxTargetChange = 2 * Math.PI * fixedDt / p.attackSec;
+  let moved = axis;
+  for (let n = 0; n < substeps; n++) moved = springSubstep(moved, goal, maxTargetChange, bone);
+  return moved;
+}
+
+/**
+ * 입력 프레임 하나로 머리·목·가슴의 다음 자세를 계산한다. 받지 않을 프레임이면 null이다.
+ * prev는 바꾸지 않는다. 반환된 state를 다음 호출의 prev로 넘긴다.
+ */
 export function stepControlCore(
   prev: ControlState, frame: AvatarControlFrame, dtRawSec: number, p = DEFAULT_PARAMS,
 ) {
-  const { timestampMs, headPose: pose } = frame;
-  if (!Number.isFinite(timestampMs) ||
-      (prev.lastTimestampMs !== null && timestampMs <= prev.lastTimestampMs)) return null;
+  if (!isNewFrame(prev.lastTimestampMs, frame.timestampMs)) return null;
 
-  const state = structuredClone(prev);
-  state.lastTimestampMs = timestampMs;
-  const dt = Math.max(0, Math.min(finite(dtRawSec), finite(p.maxDtSec), 4 * fixedDt));
-  state.remainderSec += dt;
-  const steps = Math.min(4, Math.floor(state.remainderSec / fixedDt));
-  state.remainderSec -= steps * fixedDt;
+  const { substeps, remainderSec } = splitTime(prev.remainderSec, dtRawSec, p.maxDtSec);
+  const { pitch, yaw, roll, x, y, z } = frame.headPose;
 
-  const raw = [pose.pitch, pose.yaw, pose.roll].map(finite);
-  const slew = 2 * Math.PI * fixedDt / Math.max(finite(p.attackSec), 1e-3);
-  const rotation = {} as Record<ChainBone, Vector>;
-  for (const bone of bones) {
-    const cfg = p.bones[bone];
-    const axes = state.axes[bone];
-    const limit = Math.max(0, finite(cfg.limitRad));
-    axes.forEach((s, axis) => {
-      const goal = clamp(raw[axis] * finite(p.gain) * finite(cfg.weight), limit);
-      for (let n = 0; n < steps; n++) {
-        s.target += clamp(goal - s.target, slew);
-        const accel = finite(cfg.stiffness) * (s.target - s.value) - finite(cfg.damping) * s.velocity;
-        s.velocity = finite(s.velocity + accel * fixedDt);
-        s.value = clamp(s.value + s.velocity * fixedDt, limit);
-        if (Math.abs(s.value) === limit && s.value * s.velocity > 0) s.velocity = 0;
-      }
-    });
-    rotation[bone] = axes.map(s => s.value) as Vector;
-  }
-  const translation = [pose.x, pose.y, pose.z].map(v => clamp(finite(v), 0.1)) as Vector;
+  const moveBone = (bone: ChainBone): Trio => {
+    const [pitchAxis, yawAxis, rollAxis] = prev.axes[bone];
+    return [
+      moveAxis(pitchAxis, pitch, substeps, p.bones[bone], p),
+      moveAxis(yawAxis, yaw, substeps, p.bones[bone], p),
+      moveAxis(rollAxis, roll, substeps, p.bones[bone], p),
+    ];
+  };
+  const axes = { head: moveBone('head'), neck: moveBone('neck'), upperChest: moveBone('upperChest') };
+  const state: ControlState = { axes, remainderSec, lastTimestampMs: frame.timestampMs };
+
+  const anglesOf = ([pitchAxis, yawAxis, rollAxis]: Trio): Vector => [pitchAxis.value, yawAxis.value, rollAxis.value];
+  const rotation = { head: anglesOf(axes.head), neck: anglesOf(axes.neck), upperChest: anglesOf(axes.upperChest) };
+  const translation: Vector = [clampMove(x), clampMove(y), clampMove(z)];
   return { state, rotation, translation };
 }
