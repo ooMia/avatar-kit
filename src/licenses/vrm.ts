@@ -65,8 +65,7 @@ function checkExtraLicenses(meta: Json, asset: Json): string[] {
 
 /** "2026-12-30"처럼 달력에 있는 날짜인지 본다. 없으면 "나중에" 같은 글도 확인한 날짜로 센다. */
 function isDate(value: unknown): boolean {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(value);
+  const date = new Date(value as string);
   // 2월 30일은 오류 없이 3월 2일이 되므로, 다시 글로 바꿨을 때 같은지 본다.
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }

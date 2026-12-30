@@ -68,6 +68,7 @@ function assertOneProblem(problems, reason) {
 
 test('reads the JSON of a GLB with padding and a binary chunk', () => {
   for (const name of ['a', 'ab', 'abc', '아바타']) assert.deepEqual(readGltf(glbOf({ name })), { name });
+  assert.deepEqual(readGltf(makeGlb([[JSON_CHUNK, jsonBytes({ a: 1 })], [BIN_CHUNK, Buffer.alloc(0)]])), { a: 1 });
 });
 
 test('damaged or disguised GLB files are refused, each for its own reason', () => {
@@ -85,6 +86,7 @@ test('damaged or disguised GLB files are refused, each for its own reason', () =
     [hugeChunk, /청크/],
     [makeGlb([[JSON_CHUNK, Buffer.from('{} ')]]), /청크/],
     [Buffer.concat([makeGlb([json], { extraLength: 4 }), Buffer.alloc(4)]), /청크/],
+    [Buffer.concat([makeGlb([json], { extraLength: 2 }), Buffer.alloc(2)]), /청크/],
     [makeGlb([]), /JSON/],
     [makeGlb([[BIN_CHUNK, Buffer.alloc(4)], json]), /JSON/],
     [makeGlb([json, json]), /JSON/],
@@ -113,7 +115,9 @@ test('a familiar file name does not hide VRM 0.x metadata', t => {
 test('a model is recognized by its content, not by its extension', t => {
   assertOneProblem(checkModel(t, vrmWith({ commercialUsage: 'personalNonProfit' }), {}, 'avatar.bin'), /commercialUsage/);
   assertOneProblem(checkModel(t, {}, {}, 'avatar.vrm'), /라이선스 정보가 없음/);
-  assert.deepEqual(checkModel(t, {}, {}, 'chair.glb'), []);
+  assert.deepEqual(checkModel(t, {}, {}, 'avatar.vrm.glb'), []);
+  const note = { ...creditNotNeeded, file: 'avatar.vrm.txt', sha256: sha256('note') };
+  assert.deepEqual(buildNotices(makeProject(t, [note], { 'avatar.vrm.txt': 'note' })), []);
 });
 
 test('an unknown VRM version is rejected', t => {
@@ -153,7 +157,7 @@ test('a separate license needs a dated record of the same address', t => {
   const model = vrmWith({ otherLicenseUrl: url });
   assert.deepEqual(checkModel(t, model, { other_license: { url, checked_on: '2026-12-30' } }), []);
   const refused = [
-    undefined, { url }, { url, checked_on: 'yesterday' }, { url, checked_on: '2026-13-01' }, { url, checked_on: '2026-02-30' },
+    undefined, { url }, { url, checked_on: 'yesterday' }, { url, checked_on: '2026-13-01' }, { url, checked_on: '2026-02-30' }, { url, checked_on: '2026' },
     { url: `${url}/old`, checked_on: '2026-12-30' },
   ];
   for (const other_license of refused) assertOneProblem(checkModel(t, model, { other_license }), /otherLicenseUrl/);
@@ -209,6 +213,6 @@ test('the command writes both files only when every asset passes', t => {
   const bad = makeProject(t, [{ ...asset, commercial_use: 'unknown' }], { 'hat.png': 'png' });
   const refused = run(bad);
   assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /avatar-base: commercial_use/);
+  assert.match(refused.stderr, /- avatar-base: commercial_use[^]*문제 1개/);
   assert.equal(existsSync(output(bad, 'NOTICE.txt')), false);
 });

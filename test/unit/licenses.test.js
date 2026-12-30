@@ -82,13 +82,15 @@ test('a missing copyright or disclaimer notice must be written as null', () => {
 
 test('the list of parts must be written even when it is empty', () => {
   for (const value of [undefined, null, {}]) {
-    assert.match(checkAsset({ ...creditNotNeeded, third_party_parts: value }).join(), /^avatar-base: third_party_parts/);
+    const problems = checkAsset({ ...creditNotNeeded, third_party_parts: value });
+    assert.equal(problems.length, 1);
+    assert.match(problems[0], /^avatar-base: third_party_parts/);
   }
 });
 
 test('records that are not objects are rejected instead of crashing', () => {
-  for (const value of [null, 'avatar', []]) assert.ok(checkAsset(value).length > 0);
-  assert.ok(checkAsset({ ...creditNotNeeded, third_party_parts: [null] }).length > 0);
+  for (const value of [null, 'avatar', []]) assert.match(checkAsset(value).join(), /^이름 없는 에셋: /);
+  assert.match(checkAsset({ ...creditNotNeeded, third_party_parts: [null] }).join(), /^avatar-base › 1번째 부품: /);
 });
 
 test('only assets that need credit are listed, body before parts, in manifest order', () => {

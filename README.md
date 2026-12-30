@@ -1,6 +1,6 @@
 # Avatar Kit · Control Core
 
-Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6를 실행한다. DOM, GPU, 모델, 음성 서비스는 필요 없다.
+Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검사 테스트를 실행한다. DOM, GPU, 모델, 음성 서비스는 필요 없다.
 
 1. `src/control-core.ts`의 `createState()`로 시작한다. 각 입력에서 `stepControlCore(state, frame, dtSec)`를 호출한다. 단조 증가하지 않는 timestampMs 또는 유한하지 않은 시각이면 null을 반환하므로 그 프레임 전체를 버린다.
 2. 반환된 state를 다음 호출로 전달한다. dt는 초 단위로 0부터 1/30까지 제한하며 비유한 값은 0이다. 1/120초 단위로 최대 네 번 적분하고 잔여 시간을 보존한다.
@@ -20,6 +20,46 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6를 실행한다. DO
 | `springSubstep` | 용수철과 감쇠로 목표를 따라간다 | 기계처럼 즉시 멈추거나 계속 흔들린다 |
 
 검증 범위는 CPU 신호까지다. 실제 모델의 입 닫힘과 발화 지연은 후속 단계에서 확인한다.
+
+## 에셋 라이선스 검사
+
+`node --run licenses`는 `assets/`를 검사하고, 문제가 없으면 `public/licenses/`에 `NOTICE.txt`(사람용 고지)와 `credits.json`(앱의 크레딧 화면용)을 만든다. 문제가 하나라도 있으면 이유를 모두 보여 주고 종료 코드 1로 끝난다. 두 파일은 매번 다시 만들므로 커밋하지 않는다.
+
+`src/licenses/`에서 아래 순서로 읽는다.
+
+| 파일 | 하는 일 | 없으면 |
+| --- | --- | --- |
+| `build.ts` | 전체 순서. 파일과 매니페스트를 서로 맞춰 본다 | 목록에 없는 파일이나 바뀐 파일을 놓친다 |
+| `manifest.ts` | 본체와 부품마다 적힌 출처와 허락 범위를 본다 | "모름"인 에셋이 허락받은 것처럼 섞인다 |
+| `glb.ts` | 모델 파일에서 설명(JSON)을 꺼낸다 | 파일 이름을 믿어야 한다 |
+| `vrm.ts` | 모델 안에 적힌 라이선스를 매니페스트와 맞춰 본다 | 잘못 옮겨 적은 허락을 그대로 믿는다 |
+| `notice.ts` | 공개할 칸만 골라 고지를 만든다 | 저작자가 빠지거나 비공개 칸이 공개된다 |
+
+### 에셋을 추가하는 방법
+
+1. 약관을 읽고 파일을 `assets/`에 넣는다.
+2. `assets/licenses.manifest.json`의 목록에 항목을 더한다. 전체 모양은 [시험용 기록](test/fixtures/assets.json)에서 볼 수 있다.
+3. `node --run licenses`를 실행하고 알려 주는 이유를 고친다. `sha256`은 틀리면 실제 값을 알려 준다. 라이선스를 다시 확인한 뒤에 옮겨 적는다.
+
+| 칸 | 적는 값 |
+| --- | --- |
+| `asset_id`, `file`, `sha256` | 이름, `assets/`부터의 경로, 파일 해시. 부품은 `name`만 적는다 |
+| `source_url` 또는 `source_tool` | 받은 곳이나 만든 도구 |
+| `commercial_use` | `"allow"`만 통과한다 |
+| `modification`, `redistribution` | `"allow"`나 `"disallow"`. 모르면 통과하지 못한다 |
+| `credit_required` | `true`면 `credit`, `false`면 `license_evidence_ref`(확인 기록의 번호)가 필요하다 |
+| `third_party_parts` | 부품 목록. 없으면 `[]` |
+| `other_license` | 모델에 `otherLicenseUrl`이 있을 때 `{ "url", "checked_on" }` |
+
+`license_evidence_ref`는 고지에 나가지 않지만 매니페스트에는 남는다. 영수증이나 실명이 아니라 번호만 적는다.
+
+### 이 검사가 알 수 없는 것
+
+- 사람이 약관을 정말 읽었는지. 기록이 있는지만 본다.
+- 매니페스트의 `redistribution`이 `"disallow"`인 에셋을 웹에 공개해도 되는지. 공개하면 방문자가 파일을 내려받게 되므로 배포 전에 사람이 판단한다.
+- VRM 1.0 모델의 성인·폭력·정치·종교 표현 허용 여부. 읽지 않는다.
+- `assets/` 밖에 둔 파일. 에셋은 이 폴더에만 둔다.
+- 직접 만든 모델인지. `avatarPermission`이 `onlyAuthor`이면 본인이 만들었어도 거절한다.
 
 ## PR 검사
 
