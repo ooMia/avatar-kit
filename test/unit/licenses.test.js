@@ -155,6 +155,11 @@ test('CC identifiers must exist in the supported SPDX list', () => {
   }
 });
 
+test('CC BY-NC-ND 1.0 uses its historical ND-NC URL but still forbids commercial use', () => {
+  const item = withCC('CC-BY-NC-ND-1.0', CC + '/by-nd-nc/1.0/legalcode', { modifications: [] });
+  assertRejected(item, /금지함\(NC\)/);
+});
+
 test('a CC address must select the declared jurisdiction and license', () => {
   for (const suffix of ['de/', 'de/legalcode', '../../by-nc/4.0/', 'other']) {
     assertRejected(withCC('CC-BY-3.0', CC + '/by/3.0/' + suffix), /표준 이름/);
