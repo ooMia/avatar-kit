@@ -30,7 +30,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6를 실행한다. DO
 | 핵심 계약 | `tools/verify/contracts.json`에 적힌 코드를 하나씩 망가뜨린다 | 테스트가 놓치면 실패 |
 | 바뀐 줄 | 이번에 바뀐 `src/` 줄을 하나씩 지운다 | 놓치면 경고 |
 | 새 테스트 | 이전 `src/`에서 새 테스트를 다시 실행한다 | 실패한 적이 없으면 경고 |
-| StrykerJS | `src/`가 바뀐 PR에서 연산자와 조건을 자동으로 바꾼다 | 살아남으면 경고 |
+| StrykerJS | `src/`나 StrykerJS 설정이 바뀐 PR에서 연산자와 조건을 자동으로 바꾼다 | 살아남으면 경고 |
 
 앞의 세 가지는 설치 없이 `node --run verify`로 실행한다. 커밋된 내용만 검사하며, 다른 커밋과 비교하려면 `node --run verify -- main HEAD`처럼 적는다. 코드를 고쳐 계약의 `find`가 맞지 않게 되면 검사가 실패하므로 `contracts.json`도 함께 고친다.
 
