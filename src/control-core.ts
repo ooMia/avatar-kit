@@ -35,6 +35,7 @@ export interface ControlCoreParams {
   gain: number;        // 진폭 증폭 (시작값 3.5)
   attackSec: number;   // ±π 전 구간 상승에 쓰는 창 (시작값 0.2s)
   maxDtSec: number;    // dt 상한 (시작값 1/30)
+  // limitRad는 축별 한계다. 총 회전각 한계가 아니므로 대각선 합성각은 더 크다(neck 0.26+0.26 → 약 0.367 rad).
   bones: Record<ChainBone, { weight: number; stiffness: number; damping: number; limitRad: number }>;
 }
 
@@ -85,10 +86,11 @@ export function outputExpressions({ expressions, emotionTag }: AvatarControlFram
     result.vowels[key] = value <= 1e-4 ? 0 : value;
   }
   result.blink = weight(result.blink);
+  // 정규화 전에 채워야 값이 undefined인 키도 0이 아니라 태그 기본값 1이 된다.
+  if (emotionTag) result.emotion[emotionTag] ??= 1;
   for (const key of Object.keys(result.emotion) as EmotionTag[]) {
     result.emotion[key] = weight(result.emotion[key] ?? 0);
   }
-  if (emotionTag) result.emotion[emotionTag] ??= 1;
   return result;
 }
 

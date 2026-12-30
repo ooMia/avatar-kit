@@ -114,3 +114,73 @@ test('T6 deterministic, immutable, monotonic and local YXZ', () => {
   quaternionYXZ([h,h,h]).forEach((x,i) =>
     assert.ok(Math.abs(x - [Math.SQRT1_2,0,0,Math.SQRT1_2][i]) < 1e-12));
 });
+
+test('T2 irregular frame splits advance the same substeps and remainder', () => {
+  // Totals end half a substep past a boundary, so float rounding cannot change the step count.
+  const run = pattern => {
+    const total = 12.5 * fixedDt;
+    let state = createState(), left = total;
+    for (let n = 0; left > 1e-12; n++) {
+      const dt = Math.min(left, pattern[n % pattern.length]);
+      state = step(state, mock(n, {pitch:.1,yaw:.35}), dt).state;
+      left -= dt;
+    }
+    return state;
+  };
+  const whole = run([1/30]);
+  for (const pattern of [[1/60], [1/90], [1/144], [1/240], [1/1000], [1/47,1/210,1/90,1/333]]) {
+    const split = run(pattern);
+    assert.deepEqual(split.axes, whole.axes);
+    assert.ok(Math.abs(split.remainderSec - fixedDt/2) < 1e-9);
+  }
+});
+
+test('T3 explicit emotion weight wins and tag fills only a missing one', () => {
+  for (const [emotion, happy] of [
+    [{}, 1], [{ happy:undefined }, 1], [{ happy:0 }, 0], [{ happy:.4 }, .4], [{ happy:NaN }, 0],
+    [{ happy:-.5 }, 0], [{ happy:2 }, 1],
+  ]) {
+    const frame = mock(0);
+    frame.emotionTag = 'happy';
+    frame.expressions.emotion = { sad:.2, ...emotion };
+    const before = structuredClone(frame);
+    assert.deepEqual(outputExpressions(frame).emotion, { sad:.2, happy });
+    assert.deepEqual(frame, before);
+  }
+});
+
+test('T3 every emotion tag leaves vowels alone and silence is positive zero', () => {
+  const frame = mock(0);
+  frame.expressions.vowels = { aa:-0, ih:-1e-9, ou:1e-4, ee:1.01e-4, oh:NaN };
+  for (const tag of [undefined, 'neutral', 'happy', 'angry', 'sad', 'relaxed', 'surprised']) {
+    frame.emotionTag = tag;
+    // Strict deepEqual uses Object.is, so -0 would fail here.
+    assert.deepEqual(outputExpressions(frame).vowels, { aa:0, ih:0, ou:0, ee:1.01e-4, oh:0 });
+  }
+});
+
+test('T5 invalid input while moving does not contaminate state', () => {
+  let moving = createState();
+  for (let n = 0; n < 7; n++) moving = step(moving, mock(n,{yaw:.35}), 1/90).state;
+  assert.ok(moving.remainderSec > 0 && moving.axes.head[1].velocity > 0);
+  for (const dt of [NaN, Infinity, -Infinity, -1]) {
+    assert.deepEqual(step(moving, mock(7,{yaw:.35}), dt).state, { ...moving, lastTimestampMs:7 });
+  }
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    const pose = { pitch:bad, yaw:bad, roll:bad, x:bad, y:bad, z:bad };
+    assert.deepEqual(step(moving, mock(7,pose), 1/60), step(moving, mock(7), 1/60));
+  }
+});
+
+test('T6 per-axis limits are not a total rotation limit', () => {
+  const angle = rotation => 2 * Math.acos(quaternionYXZ(rotation)[3]);
+  let state = createState(), out;
+  for (let n = 0; n < 240; n++) {
+    out = step(state, mock(n,{pitch:1,yaw:1}), 1/60);
+    state = out.state;
+  }
+  [['neck',.26,.367], ['upperChest',.16,.226]].forEach(([bone, limit, total]) => {
+    assert.ok(out.rotation[bone].every(v => Math.abs(v) <= limit));
+    assert.ok(Math.abs(angle(out.rotation[bone]) - total) < .001);
+  });
+});
