@@ -1,0 +1,40 @@
+{
+  "_meta": {
+    "설명": "통과해야 하는 에셋 기록. 거절되어야 하는 기록은 테스트가 여기서 한 칸씩 바꿔 만든다.",
+    "형식": "https://github.com/ooMia/TIL/blob/7c88512c28513db4415a381655a36f0150f3c721/ai/playbooks/avatar-vrm-tts/control-core.md#cc-by",
+    "조회일": "2026-12-30"
+  },
+  "creditNotNeeded": {
+    "asset_id": "avatar-base",
+    "file": "avatar.vrm",
+    "sha256": "",
+    "source_tool": "VRoid Studio",
+    "commercial_use": "allow",
+    "modification": "allow",
+    "redistribution": "allow",
+    "credit_required": false,
+    "license_evidence_ref": "PRIVATE-TERMS-1",
+    "third_party_parts": []
+  },
+  "creditNeeded": {
+    "name": "hat",
+    "source_url": "https://example.com/hat",
+    "commercial_use": "allow",
+    "modification": "allow",
+    "redistribution": "allow",
+    "credit_required": true,
+    "license_evidence_ref": "PRIVATE-RECEIPT-2",
+    "credit": {
+      "title": "Hat",
+      "author": "Hat Studio",
+      "source_url": "https://example.com/hat",
+      "license": "CC-BY-4.0",
+      "license_url": "https://creativecommons.org/licenses/by/4.0/",
+      "modifications": ["Recolored", "Resized"],
+      "attribution_text": "Hat © Hat Studio, licensed under CC BY 4.0. Changes were made.",
+      "copyright_notice": "© 2026 Hat Studio",
+      "disclaimer_notice": null,
+      "non_affiliation": true
+    }
+  }
+}

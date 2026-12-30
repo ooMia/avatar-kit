@@ -1,1 +1,1 @@
-{"private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test","verify":"node --disable-warning=ExperimentalWarning tools/verify/verify.js"}}
+{"private":true,"type":"module","engines":{"node":">=24"},"scripts":{"test":"node --test","verify":"node --disable-warning=ExperimentalWarning tools/verify/verify.js","licenses":"node src/licenses/cli.ts"}}
