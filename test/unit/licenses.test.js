@@ -14,7 +14,7 @@ const noCreditHat = { ...creditNotNeeded, name: 'hat' };
 
 /** 같은 기록을 본체로도, 부품으로도 넣어 본다. 이유는 정확히 하나여야 한다. */
 function assertRejected(item, reason) {
-  const asBody = { ...creditNotNeeded, license_evidence_ref: undefined, ...item };
+  const asBody = { ...creditNotNeeded, license_evidence_ref: undefined, source_tool: undefined, ...item };
   const asPart = { ...creditNotNeeded, third_party_parts: [item] };
   for (const [asset, label] of [[asBody, 'avatar-base'], [asPart, 'avatar-base › hat']]) {
     const problems = checkAsset(asset);
@@ -113,28 +113,52 @@ const bothWays = (license, license_url, change) => [
   { ...withCredit({ license, license_url }), ...change },
   { ...noCreditHat, license, license_url, ...change },
 ];
-const BY = 'https://creativecommons.org/licenses/by/4.0/';
-const SITE = 'https://example.com/hat'; // 이름만 보고 알아채야 하는 주소
+const CC = 'https://creativecommons.org/licenses';
+const SITE = 'https://example.com/hat';
+/** CC 라이선스는 저작자 표시를 요구하므로 표시가 필요한 기록으로만 시험한다. */
+const withCC = (license, address, change) => ({ ...withCredit({ license, license_url: address }), ...change });
 
 test('a non-commercial CC license cannot be recorded as commercial', () => {
-  const names = [['CC-BY-NC-4.0', SITE], ['cc_by_nc_sa', SITE], ['Creative Commons NonCommercial', SITE], ['Licensed under CC BY-NC', SITE], ['CreativeCommons BY-NC', SITE], ['CC BY', 'https://creativecommons.org/licenses/by-nc/4.0/']];
-  for (const [license, url] of names) {
-    for (const item of bothWays(license, url)) assertRejected(item, /NC/);
+  for (const [license, address] of [['CC-BY-NC-4.0', `${CC}/by-nc/4.0/`], ['CC-BY-NC-SA-2.0-UK', `${CC}/by-nc-sa/2.0/uk/`]]) {
+    assertRejected(withCC(license, address), /NC/);
+    // 상업 이용이 안 된다고 바르게 적으면 모순은 없고, 상업 이용 불가라는 이유 하나만 남는다.
+    assertRejected(withCC(license, address, { commercial_use: 'disallow' }), /"allow"가 아님/);
   }
-  for (const item of bothWays('CC-BY-SA-4.0', BY)) assert.deepEqual(checkAsset(withBody(item)), []);
-  for (const license of ['NC Studio License', 'Accord NC', 'CCTV NC']) {
-    for (const item of bothWays(license, SITE)) assert.deepEqual(checkAsset(withBody(item)), []);
-  }
-  // 상업 이용이 안 된다고 바르게 적으면 모순은 없고, 상업 이용 불가라는 이유 하나만 남는다.
-  for (const item of bothWays('CC-BY-NC-4.0', SITE, { commercial_use: 'disallow' })) assertRejected(item, /"allow"가 아님/);
+  assert.deepEqual(checkAsset(withBody(withCC('CC-BY-SA-4.0', `${CC}/by-sa/4.0/deed.ko`))), []);
 });
 
 test('a CC license that forbids sharing changes cannot be recorded with changes', () => {
-  const changed = { modifications: ['Recolored'] };
-  for (const [license, url] of [['CC-BY-ND-4.0', SITE], ['CC NoDerivatives', SITE], ['CC BY', 'https://creativecommons.org/licenses/by-nd/4.0/']]) {
-    for (const item of bothWays(license, url, changed)) assertRejected(item, /ND/);
-    for (const item of bothWays(license, url, { modifications: [] })) assert.deepEqual(checkAsset(withBody(item)), []);
+  const item = withCC('CC-BY-ND-4.0', `${CC}/by-nd/4.0/`);
+  assertRejected(item, /ND/);
+  assert.deepEqual(checkAsset(withBody({ ...item, modifications: [] })), []);
+});
+
+test('a CC license must use its standard name and matching address', () => {
+  const names = [
+    'CC BY Non Commercial', 'Creative Commons Attribution Non Commercial 4.0', 'CC BY No Derivatives', 'cc_by_nc_sa',
+    'CCBY-NC', 'Licensed under CC BY-NC', 'CreativeCommons BY-NC', 'CC-BY', 'CC-BY-4.0 or MIT', 'My CC-BY-4.0', 'CC-BY-4.0',
+  ];
+  for (const license of names) for (const item of bothWays(license, SITE)) assertRejected(item, /표준 이름/);
+  for (const [license, address] of [['CC-BY-4.0', `${CC}/by-nc/4.0/`], ['CC-BY-4.0', `${CC}/by/3.0/`], ['Free', `${CC}/by-nc/4.0/`]]) {
+    for (const item of bothWays(license, address)) assertRejected(item, /표준 이름/);
   }
+  for (const license of ['NC Studio License', 'Accord NC', 'CCTV NC']) {
+    for (const item of bothWays(license, SITE)) assert.deepEqual(checkAsset(withBody(item)), []);
+  }
+});
+
+test('a CC license that asks for credit cannot be recorded as needing none', () => {
+  assertRejected({ ...noCreditHat, license: 'CC-BY-4.0', license_url: `${CC}/by/4.0/` }, /저작자 표시/);
+  for (const item of bothWays('CC0-1.0', 'https://creativecommons.org/publicdomain/zero/1.0/')) assert.deepEqual(checkAsset(withBody(item)), []);
+});
+
+test('addresses must be web addresses', () => {
+  for (const value of ['not a url', 'example.com', 'ftp://example.com/a', 'https://', 'see https://example.com']) {
+    assertRejected({ ...noCreditHat, license_url: value }, /license_url/);
+    assertRejected(withCredit({ source_url: value }), /credit\.source_url/);
+    assertRejected({ ...creditNeeded, source_url: value }, /source_url/);
+  }
+  assert.deepEqual(checkAsset({ ...creditNotNeeded, license_url: 'http://example.com/a' }), []);
 });
 
 test('credit needs every field that the notice must show', () => {

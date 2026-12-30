@@ -119,6 +119,30 @@ test('a file loaded from outside assets needs a record before it can be in the a
   }
 });
 
+test('an image renamed to look like code needs a record too', t => {
+  for (const name of ['hat.js', 'hat.css', 'hat.html']) {
+    const root = copyApp(t);
+    writeFileSync(join(root, 'src', name), 'png');
+    writeFileSync(join(root, 'index.html'), `<img src="/src/${name}">`);
+    const { status, output } = run(root, '--run', 'build');
+    assert.equal(status, 1, `${name}: ${output}`);
+    assert.match(output, /dist\/assets\/hat-/);
+    assert.equal(existsSync(join(root, 'dist')), false);
+  }
+});
+
+test('code made by Vite needs no record', t => {
+  const root = copyApp(t);
+  writeFileSync(join(root, 'index.html'), '<link rel="stylesheet" href="/src/app.css"><script type="module" src="/src/app.ts"></script>');
+  writeFileSync(join(root, 'src/app.css'), 'h1 { color: red }');
+  writeFileSync(join(root, 'src/app.ts'), 'import("./later.ts").then(({ name }) => console.log(name as string));');
+  writeFileSync(join(root, 'src/later.ts'), 'import "./later.css"; export const name: string = "later";');
+  writeFileSync(join(root, 'src/later.css'), 'p { color: blue }');
+  const { status, output } = run(root, '--run', 'build');
+  assert.equal(status, 0, output);
+  assert.match(output, /later-.*\.css/);
+});
+
 test('vite build --watch is refused', t => {
   const { status, output } = run(copyApp(t), VITE, 'build', '--watch');
   assert.equal(status, 1, output);

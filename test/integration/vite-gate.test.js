@@ -56,14 +56,17 @@ test('a clean project starts with freshly made notices', t => {
   }
 });
 
-/** 완성된 앱에 파일을 넣고 마지막 검사를 돌린다. recorded는 매니페스트에 적을 파일 내용이다. */
-function finish(t, files, recorded = []) {
+/**
+ * 완성된 앱에 파일을 넣고 마지막 검사를 돌린다. recorded는 매니페스트에 적을 파일 내용이고,
+ * bundle은 Vite 8.4.6이 넘겨주는 산출물 목록이다(2026-12-30에 실제 빌드에서 본 모양).
+ */
+function finish(t, files, recorded = [], bundle = {}) {
   const root = makeProject(t);
   const manifest = recorded.map(text => ({ sha256: createHash('sha256').update(text).digest('hex') }));
   writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify(manifest));
   mkdirSync(join(root, 'dist/licenses'), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(root, 'dist', name), text);
-  return { root, check: () => licenseGate(root).writeBundle() };
+  return { root, check: () => licenseGate(root).writeBundle({}, bundle) };
 }
 
 test('a file without a record in the finished app fails the build and removes the app', t => {
@@ -77,9 +80,30 @@ test('a file without a record in the finished app fails the build and removes th
 
 test('code, notices and recorded files may be in the finished app', t => {
   const files = { 'index.html': 'h', 'app.js': 'j', 'app.css': 'c', 'licenses/NOTICE.txt': 'n', 'licenses/credits.json': '[]', 'hat-1a2b.png': 'hat' };
-  const { root, check } = finish(t, files, ['hat']);
+  const bundle = {
+    'index.html': { type: 'asset', originalFileNames: ['/app/index.html'] },
+    'app.js': { type: 'chunk' },
+    'app.css': { type: 'asset', originalFileNames: ['index.html'] },
+    'hat-1a2b.png': { type: 'asset', originalFileNames: ['assets/hat.png'] },
+  };
+  const { root, check } = finish(t, files, ['hat'], bundle);
   assert.doesNotThrow(check);
   assert.equal(existsSync(join(root, 'dist/hat-1a2b.png')), true);
+});
+
+test('a file that only looks like code by its name is not taken for code', t => {
+  for (const [name, originalFileNames] of [['hat.js', ['src/hat.js']], ['hat.css', ['src/hat.css', 'src/a.png']], ['hat.css', []], ['hat.html', ['src/hat.html']]]) {
+    const { root, check } = finish(t, { [name]: 'hat' }, [], { [name]: { type: 'asset', originalFileNames } });
+    assert.throws(check, error => error.message.includes(`dist/${name}: `));
+    assert.equal(existsSync(join(root, 'dist')), false);
+  }
+});
+
+test('an app that could not be checked is removed', t => {
+  const { root, check } = finish(t, { 'index.html': 'h' });
+  writeFileSync(join(root, 'assets/licenses.manifest.json'), '[');
+  assert.throws(check, SyntaxError);
+  assert.equal(existsSync(join(root, 'dist')), false);
 });
 
 test('small files stay separate files and the app always goes to dist', t => {
