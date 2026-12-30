@@ -153,7 +153,7 @@ test('a separate license needs a dated record of the same address', t => {
   const model = vrmWith({ otherLicenseUrl: url });
   assert.deepEqual(checkModel(t, model, { other_license: { url, checked_on: '2026-12-30' } }), []);
   const refused = [
-    undefined, { url }, { url, checked_on: 'yesterday' }, { url, checked_on: '2026-13-01' },
+    undefined, { url }, { url, checked_on: 'yesterday' }, { url, checked_on: '2026-13-01' }, { url, checked_on: '2026-02-30' },
     { url: `${url}/old`, checked_on: '2026-12-30' },
   ];
   for (const other_license of refused) assertOneProblem(checkModel(t, model, { other_license }), /otherLicenseUrl/);

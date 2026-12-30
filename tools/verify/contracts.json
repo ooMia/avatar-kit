@@ -61,5 +61,131 @@
     "file": "src/control-core.ts",
     "find": "remainderSec: total - substeps * fixedDt",
     "replace": "remainderSec: 0"
+  },
+  {
+    "id": "S2-1a",
+    "rule": "매니페스트에 상업 이용이 \"allow\"라고 적힌 본체와 부품만 통과한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "item.commercial_use !== 'allow'",
+    "replace": "item.commercial_use === 'disallow'"
+  },
+  {
+    "id": "S2-1b",
+    "rule": "부품에 빠진 칸을 본체 값으로 채우지 않는다",
+    "file": "src/licenses/manifest.ts",
+    "find": "checkTerms(part).map",
+    "replace": "checkTerms({ ...asset, ...part }).map"
+  },
+  {
+    "id": "S2-1c",
+    "rule": "저작자 표시가 필요한지를 true나 false로 적지 않으면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "item.credit_required !== false",
+    "replace": "item.credit_required"
+  },
+  {
+    "id": "S2-1d",
+    "rule": "저작자 표시가 필요 없다고 적으면 증빙 번호도 적혀 있어야 한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "return hasText(item.license_evidence_ref) ? []",
+    "replace": "return true ? []"
+  },
+  {
+    "id": "S2-1e",
+    "rule": "VRM 1.0 모델 안에 회사도 상업적으로 쓸 수 있다고 적혀 있어야 한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "meta.commercialUsage !== 'corporation'",
+    "replace": "meta.commercialUsage === 'personalNonProfit'"
+  },
+  {
+    "id": "S2-1f",
+    "rule": "VRM 1.0 모델 안에 누구나 쓸 수 있다고 적혀 있어야 한다. 적혀 있지 않아도 거절한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "meta.avatarPermission !== 'everyone'",
+    "replace": "meta.avatarPermission === 'onlyAuthor'"
+  },
+  {
+    "id": "S2-2a",
+    "rule": "파일 내용이 매니페스트에 적힌 해시와 다르면 거절한다",
+    "file": "src/licenses/build.ts",
+    "find": "asset.sha256 !== actual",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2b",
+    "rule": "assets/ 폴더에 매니페스트에 없는 파일이 있으면 거절한다",
+    "file": "src/licenses/build.ts",
+    "find": "files.filter(file => !listed.has(file))",
+    "replace": "files.filter(() => false)"
+  },
+  {
+    "id": "S2-2c",
+    "rule": "매니페스트가 VRM 1.0 모델에 적힌 것보다 재배포를 더 허용하면 거절한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "asset.redistribution === 'allow' && meta.allowRedistribution !== true",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2d",
+    "rule": "매니페스트가 VRM 1.0 모델에 적힌 것보다 수정을 더 허용하면 거절한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "asset.modification === 'allow' && !canModify",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2e",
+    "rule": "VRM 0.x 라이선스 정보가 든 모델은 거절한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "if (extensions.VRM) return",
+    "replace": "if (false) return"
+  },
+  {
+    "id": "S2-2f",
+    "rule": "확장자가 .vrm이 아니어도 내용이 GLB이면 안에 적힌 라이선스를 검사한다",
+    "file": "src/licenses/build.ts",
+    "find": "!isGlb(bytes) && ",
+    "replace": ""
+  },
+  {
+    "id": "S2-2g",
+    "rule": "VRM 1.0 모델에 별도 약관 주소가 있으면 같은 주소와 확인한 날짜가 매니페스트에 있어야 한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "(review.url !== meta.otherLicenseUrl || !isDate(review.checked_on))",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2h",
+    "rule": "VRM 1.0 모델이 저작자 표시를 요구하면 매니페스트도 요구한다고 적어야 한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "asset.credit_required !== true && meta.creditNotation !== 'unnecessary'",
+    "replace": "false"
+  },
+  {
+    "id": "S2-3a",
+    "rule": "저작자 표시가 필요한 본체와 부품이 모두 고지에 들어간다",
+    "file": "src/licenses/notice.ts",
+    "find": "[asset, ...partsOf(asset)]",
+    "replace": "[asset]"
+  },
+  {
+    "id": "S2-3b",
+    "rule": "고지에는 정해 둔 credit 칸만 들어가고, 증빙 번호 칸은 들어가지 않는다",
+    "file": "src/licenses/notice.ts",
+    "find": "publicFields(item.credit as Credit)",
+    "replace": "(item.credit as Credit)"
+  },
+  {
+    "id": "S2-3c",
+    "rule": "문제가 하나라도 있으면 고지 파일을 쓰지 않는다",
+    "file": "src/licenses/build.ts",
+    "find": "if (problems.length) return problems;",
+    "replace": ""
+  },
+  {
+    "id": "S2-3d",
+    "rule": "문제가 하나라도 있으면 명령이 실패(종료 코드 1)로 끝난다",
+    "file": "src/licenses/cli.ts",
+    "find": "process.exitCode = 1;",
+    "replace": ""
   }
 ]
