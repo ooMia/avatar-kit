@@ -71,6 +71,7 @@ export const fixedDt = 1 / 120;
 const MAX_SUBSTEPS = 4; // 한 프레임에 계산할 최대 횟수
 type Vector = [number, number, number];
 
+/** 모든 관절이 정면을 보고 멈춰 있는 시작 상태를 만든다. 없으면 첫 프레임에 이어 계산할 이전 자세가 없다. */
 export function createState(): ControlState {
   return {
     axes: { head: trio(), neck: trio(), upperChest: trio() },
@@ -81,6 +82,7 @@ export function createState(): ControlState {
 /**
  * [pitch, yaw, roll] 각도를 3D 엔진이 쓰는 쿼터니언 [x, y, z, w]로 바꾼다.
  * 로컬 Y(yaw) → X(pitch) → Z(roll) 순서로 돌린 결과다. 식은 표준 변환 공식이며 직접 튜닝할 값은 없다.
+ * 순서나 부호가 틀리면 고개를 숙인 채 돌릴 때 엉뚱한 쪽으로 기운다.
  */
 export function quaternionYXZ(rotation: Vector): [number, number, number, number] {
   const [halfX, halfY, halfZ] = rotation.map(angle => finite(angle) / 2);
@@ -94,6 +96,10 @@ export function quaternionYXZ(rotation: Vector): [number, number, number, number
   ];
 }
 
+/**
+ * 표정 값을 0~1로 정리하고, 무음에 가까운 모음은 0으로 만든다. 감정 태그는 감정 값만 채우고 입은 건드리지 않는다.
+ * 없으면 말이 끝나도 입이 조금 벌어져 있거나, 범위를 벗어난 값이 그대로 모델에 전달된다.
+ */
 export function outputExpressions({ expressions, emotionTag }: AvatarControlFrame) {
   const result = structuredClone(expressions);
   const weight = (v: number) => Math.max(0, Math.min(1, finite(v)));
@@ -110,7 +116,7 @@ export function outputExpressions({ expressions, emotionTag }: AvatarControlFram
   return result;
 }
 
-/** 이미 처리한 시각이거나 과거 시각, 숫자가 아닌 시각의 프레임은 받지 않는다. */
+/** 이미 처리한 시각이거나 과거 시각, 숫자가 아닌 시각의 프레임은 받지 않는다. 없으면 늦게 온 옛 자세로 되돌아간다. */
 function isNewFrame(lastTimestampMs: number | null, timestampMs: number): boolean {
   if (!Number.isFinite(timestampMs)) return false;
   return lastTimestampMs === null || timestampMs > lastTimestampMs;
@@ -133,7 +139,7 @@ function moveToward(current: number, goal: number, maxChange: number): number {
   return current + clamp(goal - current, maxChange);
 }
 
-/** 관절 하나의 한 축을 1/120초만큼 움직인다. 목표에 용수철로 매달려 있고, 감쇠가 흔들림을 줄인다. */
+/** 관절 하나의 한 축을 1/120초만큼 움직인다. 목표에 용수철로 매달려 있고, 감쇠가 흔들림을 줄인다. 없으면 목표 각도로 순간 이동한다. */
 function springSubstep(axis: AxisState, goal: number, maxTargetChange: number, bone: BoneParams): AxisState {
   const target = moveToward(axis.target, goal, maxTargetChange);
   const pull = bone.stiffness * (target - axis.value); // 목표에서 멀수록 세게 당긴다
@@ -146,7 +152,7 @@ function springSubstep(axis: AxisState, goal: number, maxTargetChange: number, b
   return { target, value, velocity: reachedLimit ? 0 : velocity };
 }
 
-/** 입력 각도 하나를 이 관절이 맡을 목표 각도로 바꾸고, 정해진 횟수만큼 따라가게 한다. */
+/** 입력 각도 하나를 이 관절이 맡을 목표 각도로 바꾸고, 정해진 횟수만큼 따라가게 한다. 없으면 목과 가슴이 한계보다 꺾일 수 있다. */
 function moveAxis(axis: AxisState, inputRad: number, substeps: number, bone: BoneParams, p: ControlCoreParams): AxisState {
   const goal = clamp(finite(inputRad) * p.gain * bone.weight, bone.limitRad);
   const maxTargetChange = 2 * Math.PI * fixedDt / p.attackSec;

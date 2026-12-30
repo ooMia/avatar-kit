@@ -207,3 +207,18 @@ test('T5 one frame runs at most four substeps and carries the rest', () => {
   assert.deepEqual(out.state.axes, step(start, mock(0,{yaw:.35}), 1/30).state.axes);
   assert.ok(Math.abs(out.state.remainderSec - fixedDt) < 1e-12);
 });
+
+test('T3 blink is limited to 0..1 and invalid values become 0', () => {
+  for (const [input, expected] of [[0,0], [.3,.3], [1,1], [-.5,0], [2,1], [NaN,0], [Infinity,0], [-Infinity,0]]) {
+    const frame = mock(0);
+    frame.expressions.blink = input;
+    assert.equal(outputExpressions(frame).blink, expected);
+  }
+});
+
+test('T5 a first frame without a finite time is rejected', () => {
+  for (const time of [NaN, Infinity, -Infinity]) {
+    assert.equal(step(createState(), mock(time), fixedDt), null);
+  }
+  assert.equal(step(createState(), mock(0), fixedDt).state.lastTimestampMs, 0);
+});
