@@ -164,7 +164,7 @@ test('redistributing a changed model needs its own permission', t => {
 test('extra license fields that are not text are rejected, not ignored', t => {
   for (const field of ['otherLicenseUrl', 'thirdPartyLicenses']) {
     for (const value of [['https://example.com/terms'], {}, 7, null]) {
-      assertOneProblem(checkModel(t, vrmWith({ [field]: value })), new RegExp(field));
+      assertOneProblem(checkModel(t, vrmWith({ [field]: value })), new RegExp(`모델의 ${field}`));
     }
     assert.deepEqual(checkModel(t, vrmWith({ [field]: '' })), []);
   }
