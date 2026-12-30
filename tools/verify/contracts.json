@@ -15,21 +15,21 @@
   },
   {
     "id": "S1-2a",
-    "rule": "눈 깜빡임은 0~1을 벗어나지 않는다",
+    "rule": "눈 깜빡임 값은 0~1을 벗어나지 않는다",
     "file": "src/control-core.ts",
     "find": "result.blink = weight(result.blink);",
     "replace": ""
   },
   {
     "id": "S1-2b",
-    "rule": "관절은 정해진 각도보다 꺾이지 않는다",
+    "rule": "관절의 각 축은 그 관절에 정해진 각도를 넘지 않는다",
     "file": "src/control-core.ts",
     "find": "clamp(axis.value + velocity * fixedDt, bone.limitRad)",
     "replace": "axis.value + velocity * fixedDt"
   },
   {
     "id": "S1-2c",
-    "rule": "숫자가 아닌 각도가 자세를 망가뜨리지 않는다",
+    "rule": "NaN이나 Infinity인 각도는 0(정면)으로 보고 계산한다",
     "file": "src/control-core.ts",
     "find": "finite(inputRad)",
     "replace": "inputRad"
@@ -43,14 +43,14 @@
   },
   {
     "id": "S1-3b",
-    "rule": "늦게 온 옛 신호가 자세를 되돌리지 않는다",
+    "rule": "마지막으로 받은 시각과 같거나 더 이른 프레임은 거절한다",
     "file": "src/control-core.ts",
     "find": "timestampMs > lastTimestampMs",
     "replace": "true"
   },
   {
     "id": "S1-3c",
-    "rule": "화면 주사율이 달라도 같은 속도로 움직인다",
+    "rule": "초당 30프레임 이상이면 프레임 간격이 달라도 지난 시간만큼 움직인다(차이는 1/120초 이내)",
     "file": "src/control-core.ts",
     "find": "remainderSec: total - substeps * fixedDt",
     "replace": "remainderSec: 0"
