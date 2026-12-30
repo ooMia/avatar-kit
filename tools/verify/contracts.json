@@ -1,0 +1,58 @@
+[
+  {
+    "id": "S1-1a",
+    "rule": "말이 끝나면 입이 완전히 닫힌다",
+    "file": "src/control-core.ts",
+    "find": "value <= 1e-4 ? 0 : value",
+    "replace": "value"
+  },
+  {
+    "id": "S1-1b",
+    "rule": "감정 표정은 입을 움직이지 않는다",
+    "file": "src/control-core.ts",
+    "find": "if (emotionTag) result.emotion[emotionTag] ??= 1;",
+    "replace": "if (emotionTag) { result.emotion[emotionTag] ??= 1; result.vowels.aa = 1; }"
+  },
+  {
+    "id": "S1-2a",
+    "rule": "눈 깜빡임은 0~1을 벗어나지 않는다",
+    "file": "src/control-core.ts",
+    "find": "result.blink = weight(result.blink);",
+    "replace": ""
+  },
+  {
+    "id": "S1-2b",
+    "rule": "관절은 정해진 각도보다 꺾이지 않는다",
+    "file": "src/control-core.ts",
+    "find": "clamp(axis.value + velocity * fixedDt, bone.limitRad)",
+    "replace": "axis.value + velocity * fixedDt"
+  },
+  {
+    "id": "S1-2c",
+    "rule": "숫자가 아닌 각도가 자세를 망가뜨리지 않는다",
+    "file": "src/control-core.ts",
+    "find": "finite(inputRad)",
+    "replace": "inputRad"
+  },
+  {
+    "id": "S1-3a",
+    "rule": "시각이 NaN이나 Infinity인 첫 프레임은 거절한다",
+    "file": "src/control-core.ts",
+    "find": "if (!Number.isFinite(timestampMs)) return false;",
+    "replace": ""
+  },
+  {
+    "id": "S1-3b",
+    "rule": "늦게 온 옛 신호가 자세를 되돌리지 않는다",
+    "file": "src/control-core.ts",
+    "find": "timestampMs > lastTimestampMs",
+    "replace": "true"
+  },
+  {
+    "id": "S1-3c",
+    "rule": "화면 주사율이 달라도 같은 속도로 움직인다",
+    "file": "src/control-core.ts",
+    "find": "remainderSec: total - substeps * fixedDt",
+    "replace": "remainderSec: 0"
+  }
+]
