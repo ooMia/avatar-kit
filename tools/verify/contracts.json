@@ -87,8 +87,8 @@
     "id": "S2-1d",
     "rule": "저작자 표시가 필요 없다고 적으면 증빙 번호도 적혀 있어야 한다",
     "file": "src/licenses/manifest.ts",
-    "find": "return isKnown(item.license_evidence_ref) ? []",
-    "replace": "return true ? []"
+    "find": "['license', 'license_url', 'license_evidence_ref']",
+    "replace": "['license', 'license_url']"
   },
   {
     "id": "S2-1e",
@@ -131,6 +131,27 @@
     "file": "src/licenses/manifest.ts",
     "find": "changes.length && item.modification === 'disallow'",
     "replace": "false"
+  },
+  {
+    "id": "S2-1k",
+    "rule": "저작자 표시가 필요 없는 에셋도 라이선스 이름과 주소가 없거나 unknown이면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "['license', 'license_url', 'license_evidence_ref']",
+    "replace": "['license_evidence_ref']"
+  },
+  {
+    "id": "S2-4a",
+    "rule": "상업 이용을 금지하는 CC 라이선스(NC)에 상업 이용 허용이라고 적으면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "item.commercial_use === 'allow' && ",
+    "replace": "false && "
+  },
+  {
+    "id": "S2-4b",
+    "rule": "수정본 배포를 금지하는 CC 라이선스(ND)에 바꾼 내용을 적으면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "hasChanges(item) && ",
+    "replace": "false && "
   },
   {
     "id": "S2-2a",
@@ -192,7 +213,7 @@
     "id": "S2-2i",
     "rule": "바꾼 내용이 적힌 VRM 1.0 모델의 재배포를 허용한다고 적으려면 모델이 수정본 재배포를 허용해야 한다",
     "file": "src/licenses/vrm.ts",
-    "find": "changed && asset.redistribution === 'allow' && meta.modification !== 'allowModificationRedistribution'",
+    "find": "hasChanges(asset) && asset.redistribution === 'allow' && meta.modification !== 'allowModificationRedistribution'",
     "replace": "false"
   },
   {
@@ -207,6 +228,13 @@
     "rule": "매니페스트에 같은 파일이나 같은 asset_id가 두 번 적혀 있으면 거절한다",
     "file": "src/licenses/build.ts",
     "find": "values.indexOf(value) !== index",
+    "replace": "false"
+  },
+  {
+    "id": "S2-2l",
+    "rule": "VRM 모델의 기록에는 VRM 라이선스 주소를 적어야 한다",
+    "file": "src/licenses/vrm.ts",
+    "find": "licenseOf(asset).license_url !== VRM_LICENSE",
     "replace": "false"
   },
   {
@@ -278,6 +306,20 @@
     "file": "src/licenses/vite-gate.ts",
     "find": "if (config.build?.watch) throw",
     "replace": "if (false) throw"
+  },
+  {
+    "id": "S3-1f",
+    "rule": "완성된 앱에 매니페스트에 없는 파일이 있으면 앱을 지우고 빌드가 실패한다. html, js, css와 고지 두 개는 뺀다",
+    "file": "src/licenses/built-app.ts",
+    "find": "!recorded.has(sha256(readFileSync(join(root, 'dist', file))))",
+    "replace": "false"
+  },
+  {
+    "id": "S3-1g",
+    "rule": "작은 에셋도 코드에 심지 않고 파일로 남기고, 앱은 항상 dist/에 만든다",
+    "file": "src/licenses/vite-gate.ts",
+    "find": "return { build: { assetsInlineLimit: 0, outDir: 'dist' } };",
+    "replace": "return {};"
   },
   {
     "id": "S3-2a",

@@ -59,7 +59,7 @@ function checkTerms(item: Json): string[] {
   for (const field of ['modification', 'redistribution']) {
     if (item[field] !== 'allow' && item[field] !== 'disallow') problems.push(`${field}이 "allow"나 "disallow"가 아님`);
   }
-  return [...problems, ...checkChanges(item), ...checkCredit(item)];
+  return [...problems, ...checkChanges(item), ...checkCredit(item), ...checkCreativeCommons(item)];
 }
 
 /**
@@ -79,7 +79,37 @@ function checkChanges(item: Json): string[] {
 function checkCredit(item: Json): string[] {
   if (item.credit_required === true) return checkCreditFields(asObject(item.credit));
   if (item.credit_required !== false) return ['credit_required가 true나 false가 아님'];
-  return isKnown(item.license_evidence_ref) ? [] : ['credit_required가 false인데 license_evidence_ref가 없음'];
+  return ['license', 'license_url', 'license_evidence_ref']
+    .filter(field => !isKnown(item[field]))
+    .map(field => `credit_required가 false인데 ${field}이 없음`);
+}
+
+/** 라이선스 이름과 주소를 적은 곳. 고지에 나갈 에셋은 credit 안에, 나머지는 바로 적는다. */
+export function licenseOf(item: Json): Json {
+  return item.credit_required === true ? asObject(item.credit) : item;
+}
+
+/**
+ * CC 라이선스의 금지 표시(NC는 상업 이용, ND는 수정본 배포)와 우리 기록이 어긋나는지 본다.
+ * 없으면 이름에 "상업 불가"라고 적힌 에셋도 commercial_use를 잘못 적으면 통과한다. CC가 아닌 라이선스는 사람이 읽는다.
+ */
+function checkCreativeCommons(item: Json): string[] {
+  const { license, license_url } = licenseOf(item);
+  const text = `${license} ${license_url}`;
+  if (!/(?<![a-z])cc(?![a-z])|creative ?commons/i.test(text)) return [];
+  const problems: string[] = [];
+  if (item.commercial_use === 'allow' && /(?<![a-z])nc(?![a-z])|non-?commercial/i.test(text)) {
+    problems.push('commercial_use는 "allow"인데 라이선스가 상업 이용을 금지함(NC)');
+  }
+  if (hasChanges(item) && /(?<![a-z])nd(?![a-z])|no-?deriv/i.test(text)) {
+    problems.push('바꾼 내용이 있는데 라이선스가 수정본 배포를 금지함(ND)');
+  }
+  return problems;
+}
+
+/** 우리가 바꾼 내용이 하나라도 적혀 있는지 본다. */
+export function hasChanges(item: Json): boolean {
+  return Array.isArray(item.modifications) && item.modifications.length > 0;
 }
 
 /**

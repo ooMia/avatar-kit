@@ -7,9 +7,9 @@ import type { Json } from './manifest.ts';
 import { collectCredits, creditsJson, noticeText } from './notice.ts';
 import { checkVrm } from './vrm.ts';
 
-const MANIFEST = 'licenses.manifest.json';
-const NOTICE = 'NOTICE.txt';
-const CREDITS = 'credits.json';
+export const MANIFEST = 'licenses.manifest.json';
+export const NOTICE = 'NOTICE.txt';
+export const CREDITS = 'credits.json';
 
 /**
  * assets/를 검사하고, 문제가 하나도 없을 때만 public/licenses/에 고지 파일 두 개를 만든다. 찾은 문제를 돌려준다.
@@ -66,15 +66,20 @@ function checkPublic(publicDir: string): string[] {
 }
 
 /** 하위 폴더까지 모든 파일의 경로를 모은다. Windows에서도 매니페스트처럼 "/"로 적는다. */
-function listFiles(dir: string): string[] {
+export function listFiles(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter(entry => !entry.isDirectory())
     .map(entry => relative(dir, join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
 }
 
+/** 파일 내용으로 만드는 고유한 번호. 이름이나 위치가 바뀌어도 내용이 같으면 같다. */
+export function sha256(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
 /** 파일 하나가 확인했던 그 파일인지 해시로 보고, 3D 모델이면 안에 적힌 라이선스까지 본다. */
 function checkFile(bytes: Uint8Array, asset: Json): string[] {
-  const actual = createHash('sha256').update(bytes).digest('hex');
+  const actual = sha256(bytes);
   if (asset.sha256 !== actual) return [`sha256이 다름. 라이선스를 다시 확인한 뒤 고치기 (실제 값 ${actual})`];
 
   const file = asset.file as string;

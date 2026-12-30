@@ -1,6 +1,6 @@
 // VRM 1.0 모델 안에 적힌 라이선스를 매니페스트와 맞춰 본다.
 // 값의 뜻: https://github.com/vrm-c/vrm-specification/blob/94e82dd346fa6cf0337c4421728640e5252dd38e/specification/VRMC_vrm-1.0/meta.md
-import { asObject, hasText, isKnown, partsOf } from './manifest.ts';
+import { asObject, hasChanges, hasText, isKnown, licenseOf, partsOf } from './manifest.ts';
 import type { Json } from './manifest.ts';
 
 const VRM_LICENSE = 'https://vrm.dev/licenses/1.0/';
@@ -33,17 +33,17 @@ function checkPermissions(meta: Json): string[] {
   return problems;
 }
 
-/** 매니페스트가 모델보다 많이 허락한다고 적었는지 본다. 없으면 사람이 잘못 옮겨 적은 허락을 그대로 믿는다. */
+/** 매니페스트가 VRM 라이선스 주소를 적었고, 모델보다 많이 허락한다고 적지 않았는지 본다. 없으면 사람이 잘못 옮겨 적은 허락을 그대로 믿는다. */
 function checkClaims(meta: Json, asset: Json): string[] {
   const problems: string[] = [];
+  if (licenseOf(asset).license_url !== VRM_LICENSE) problems.push(`매니페스트의 license_url이 VRM 모델의 라이선스 주소(${VRM_LICENSE})가 아님`);
   const canModify = meta.modification === 'allowModification' || meta.modification === 'allowModificationRedistribution';
   if (asset.modification === 'allow' && !canModify) problems.push('매니페스트는 수정을 허용하지만 모델의 modification은 아님');
   if (asset.redistribution === 'allow' && meta.allowRedistribution !== true) {
     problems.push('매니페스트는 재배포를 허용하지만 모델의 allowRedistribution은 아님');
   }
-  const changed = Array.isArray(asset.modifications) && asset.modifications.length > 0;
   // 원본을 나눠 줄 권리와 고친 것을 나눠 줄 권리는 따로 적혀 있다.
-  if (changed && asset.redistribution === 'allow' && meta.modification !== 'allowModificationRedistribution') {
+  if (hasChanges(asset) && asset.redistribution === 'allow' && meta.modification !== 'allowModificationRedistribution') {
     problems.push('바꾼 모델을 재배포하려면 모델의 modification이 allowModificationRedistribution이어야 함');
   }
   if (asset.credit_required !== true && meta.creditNotation !== 'unnecessary') {
