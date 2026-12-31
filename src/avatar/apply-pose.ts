@@ -1,8 +1,9 @@
 import { quaternionYXZ } from '../control-core.ts';
 import type { ChainBone, ExpressionWeights } from '../control-core.ts';
+import { inverse, leanRotation, multiply } from './lean.ts';
+import type { Quaternion } from './lean.ts';
 import { EMOTIONS, VOWELS } from './model-check.ts';
 
-const BONES: ChainBone[] = ['head', 'neck', 'upperChest'];
 const MAX_DELTA_SEC = 1 / 30;
 
 type Vector = [number, number, number];
@@ -29,7 +30,7 @@ export interface Avatar {
  * 갱신은 반드시 마지막이다. 갱신한 뒤에 넣은 값은 다음 화면에야 보인다.
  */
 export function applyPose(avatar: Avatar, pose: Pose, deltaSec: number): void {
-  for (const name of BONES) avatar.bone(name)?.quaternion.set(...quaternionYXZ(pose.rotation[name]));
+  setBones(avatar, pose);
 
   const { vowels, blink, emotion } = pose.expressions;
   for (const name of VOWELS) avatar.setExpression(name, vowels[name]);
@@ -38,6 +39,24 @@ export function applyPose(avatar: Avatar, pose: Pose, deltaSec: number): void {
   for (const name of EMOTIONS) avatar.setExpression(name, emotion[name] ?? 0);
 
   avatar.update(limitDelta(deltaSec));
+}
+
+/**
+ * 허리에서 머리까지 다섯 뼈의 회전을 정한다. 머리 이동은 허리와 가슴을 기울여 따른다.
+ * 기운 만큼 머리를 거꾸로 돌려 얼굴이 향하는 쪽을 지킨다. 없으면 몸을 기울일 때 얼굴도 함께 기운다.
+ */
+function setBones(avatar: Avatar, { rotation, translation }: Pose): void {
+  /** 뼈가 있으면 돌리고, 정말 돌린 만큼을 돌려준다. 없어도 되는 뼈가 없으면 돌리지 않은 것으로 계산한다. */
+  const turn = (name: BoneName, q: Quaternion): Quaternion => {
+    const bone = avatar.bone(name);
+    bone?.quaternion.set(...q);
+    return bone ? q : [0, 0, 0, 1];
+  };
+  const lean = leanRotation(translation, avatar.leverM);
+  const leaned = multiply(turn('spine', lean), turn('chest', lean));
+  const upperBody = multiply(turn('upperChest', quaternionYXZ(rotation.upperChest)), turn('neck', quaternionYXZ(rotation.neck)));
+  const level = multiply(inverse(upperBody), multiply(inverse(leaned), upperBody));
+  turn('head', multiply(level, quaternionYXZ(rotation.head)));
 }
 
 /** 머리카락과 옷의 흔들림에 넘기는 시간을 1/30초까지로 줄인다. 없으면 탭을 오래 떠났다 돌아올 때 머리카락이 튄다. */
