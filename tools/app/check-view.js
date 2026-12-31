@@ -1,0 +1,215 @@
+// 진짜 브라우저에 모델을 그리고, 신호를 넣었을 때 화면의 픽셀이 바뀌는지 본다.
+// 사용법: pnpm install --frozen-lockfile 뒤에 node --run check:view
+//   MODELS=/경로/a.vrm:/경로/b.vrm 을 붙이면 저장소에 없는 모델로도 같은 시험을 한다(Windows는 ;로 나눈다).
+//   CHROME_PATH=/경로/chrome 이 없으면 컴퓨터에 설치된 Chrome을 쓴다.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { basename, delimiter, join } from 'node:path';
+import { chromium } from 'playwright-core';
+import { readGltf } from '../../src/licenses/glb.ts';
+import { copyApp, findAddress, stop, VITE } from './app-copy.js';
+import { makeModel } from './make-model.js';
+
+const VOWELS = ['aa', 'ih', 'ou', 'ee', 'oh'];
+const models = [
+  ['시험용 모델', () => makeModel()],
+  ['가슴 뼈가 없는 시험용 모델', () => makeModel({ leaveOut: ['upperChest'] })],
+  ...(process.env.MODELS ?? '').split(delimiter).filter(Boolean).map(path => [basename(path), () => readFileSync(path)]),
+];
+
+let browser;
+before(async () => {
+  const { CHROME_PATH } = process.env;
+  browser = await chromium.launch({
+    ...(CHROME_PATH ? { executablePath: CHROME_PATH } : { channel: 'chrome' }),
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], // GPU가 없는 CI와 같은 방법으로 그린다.
+  });
+});
+after(() => browser?.close());
+
+/** 모델 안에 적힌 라이선스를 그대로 옮긴 매니페스트 항목. 임시 폴더에서만 쓴다. */
+function recordOf(bytes) {
+  const { meta } = readGltf(bytes).extensions.VRMC_vrm;
+  const credited = meta.creditNotation === 'required';
+  const license = { license: 'VRM Public License 1.0', license_url: 'https://vrm.dev/licenses/1.0/' };
+  return {
+    asset_id: 'test-model', file: 'model.vrm', sha256: createHash('sha256').update(bytes).digest('hex'), source_url: 'https://example.com/model',
+    commercial_use: 'allow', modification: 'allow', redistribution: 'allow', modifications: [], third_party_parts: [],
+    ...(credited
+      ? { credit_required: true, credit: { ...license, title: meta.name, author: meta.authors[0], source_url: 'https://example.com/model', attribution_text: meta.name, copyright_notice: meta.copyrightInformation ?? null, disclaimer_notice: null, non_affiliation: true } }
+      : { credit_required: false, license_evidence_ref: 'TEST', ...license }),
+    ...(meta.otherLicenseUrl && { other_license: { url: meta.otherLicenseUrl, checked_on: '2026-12-30', restrictions: [] } }),
+  };
+}
+
+/** 모델 하나를 설정에 적은 앱을 만들고, 만든 앱을 브라우저에서 연다. probe면 화면 대신 시험용 페이지를 넣는다. */
+async function openApp(t, bytes, { probe }) {
+  const root = copyApp(t);
+  if (bytes) {
+    writeFileSync(join(root, 'assets/model.vrm'), bytes);
+    writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify([recordOf(bytes)]));
+  }
+  writeFileSync(join(root, 'avatar.config.json'), JSON.stringify({ model: bytes ? 'model.vrm' : null }));
+  if (probe) {
+    writeFileSync(join(root, 'index.html'), '<script type="module" src="/src/probe.js"></script>');
+    writeFileSync(join(root, 'src/probe.js'), PROBE);
+  }
+  const built = spawnSync(process.execPath, [VITE, 'build'], { cwd: root, encoding: 'utf8' });
+  assert.equal(built.status, 0, built.stdout + built.stderr);
+
+  const server = spawn(process.execPath, [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => stop(server));
+  const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
+  t.after(() => page.close());
+  await page.goto(await findAddress(server));
+  return page;
+}
+
+/** 브라우저 안에서 도는 시험 코드. 앱과 같은 createViewer를 부르고, 그린 직후의 픽셀을 읽는다. */
+const PROBE = `
+import modelUrl from 'virtual:avatar-model';
+import { createViewer } from './avatar/viewer.ts';
+
+const SIZE = 256;
+const canvas = document.createElement('canvas');
+const copy = new OffscreenCanvas(SIZE, SIZE).getContext('2d', { willReadFrequently: true });
+window.ready = createViewer(canvas, modelUrl).then(viewer => {
+  viewer.resize(SIZE, SIZE);
+  const zero = () => [0, 0, 0];
+  /** 바꿀 값만 받아 times번 그리고 마지막 픽셀을 돌려준다. */
+  window.shot = ({ bones = {}, translation = zero(), vowels = {}, emotion = {}, blink = 0 } = {}, times = 1) => {
+    const rotation = { head: zero(), neck: zero(), upperChest: zero(), ...bones };
+    const expressions = { vowels: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0, ...vowels }, blink, emotion };
+    for (let n = 0; n < times; n++) viewer.draw({ rotation, translation, expressions }, 0);
+    copy.drawImage(canvas, 0, 0);
+    return copy.getImageData(0, 0, SIZE, SIZE).data;
+  };
+  /** 두 화면에서 RGB 차이의 합이 12보다 큰 픽셀 수. */
+  window.changed = (a, b) => {
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) {
+      if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 12) count++;
+    }
+    return count;
+  };
+}).then(() => null, error => error.message);
+`;
+
+for (const [name, read] of models) {
+  test(name, async t => {
+    const bytes = read();
+    const page = await openApp(t, bytes, { probe: true });
+    assert.equal(await page.evaluate(() => window.ready), null);
+    const hasChest = 'upperChest' in readGltf(bytes).extensions.VRMC_vrm.humanoid.humanBones;
+
+    /** 신호 하나를 넣은 화면(on), 0으로 돌린 화면(back), 30번 반복한 화면(again)이 처음이나 한 번 넣은 화면과 다른 픽셀 수. */
+    const measure = signal => page.evaluate(signal => {
+      const neutral = window.shot();
+      const on = window.shot(signal);
+      const again = window.shot(signal, 30);
+      const back = window.shot();
+      return { on: window.changed(neutral, on), again: window.changed(on, again), back: window.changed(neutral, back) };
+    }, signal);
+    const assertMoves = async (label, signal) => {
+      const { on, again, back } = await measure(signal);
+      t.diagnostic(`${name} | ${label}: 바뀐 픽셀 ${on}`);
+      assert.equal(on > 0, true, `${label}: 화면이 바뀌지 않음`);
+      assert.equal(again, 0, `${label}: 같은 신호를 반복하자 더 움직임`);
+      assert.equal(back, 0, `${label}: 0으로 돌렸는데 처음 화면과 다름`);
+    };
+
+    await t.test(`${name}: each vowel shows on screen and goes away at zero`, async () => {
+      for (const vowel of VOWELS) await assertMoves(vowel, { vowels: { [vowel]: 1 } });
+    });
+
+    await t.test(`${name}: speaking still shows while smiling`, async () => {
+      const count = await page.evaluate(() => {
+        const happy = window.shot({ emotion: { happy: 1 } });
+        return window.changed(happy, window.shot({ emotion: { happy: 1 }, vowels: { aa: 1 } }));
+      });
+      t.diagnostic(`${name} | happy=1에서 aa: 바뀐 픽셀 ${count}`);
+      assert.equal(count > 0, true);
+    });
+
+    await t.test(`${name}: each bone turns on its own axis and comes back`, async () => {
+      for (const bone of hasChest ? ['head', 'neck', 'upperChest'] : ['head', 'neck']) {
+        for (const [axis, angles] of Object.entries({ pitch: [0.1, 0, 0], yaw: [0, 0.1, 0], roll: [0, 0, 0.1] })) {
+          await assertMoves(`${bone} ${axis}`, { bones: { [bone]: angles } });
+        }
+      }
+    });
+
+    await t.test(`${name}: the head moves up, right and toward the viewer, and comes back`, async () => {
+      for (const [axis, translation] of Object.entries({ x: [0.05, 0, 0], y: [0, 0.05, 0], z: [0, 0, 0.05] })) {
+        await assertMoves(`head ${axis}`, { translation });
+      }
+    });
+
+    if (!hasChest) {
+      await t.test(`${name}: only the chest signal is skipped`, async () => {
+        assert.equal((await measure({ bones: { upperChest: [0, 0.1, 0] } })).on, 0);
+      });
+    }
+  });
+}
+
+test('the head moves in the direction of the signal even when the neck bone is turned', async t => {
+  const page = await openApp(t, makeModel(), { probe: true });
+  assert.equal(await page.evaluate(() => window.ready), null);
+  /** 얼굴색 픽셀의 가운데 위치와 개수. */
+  const face = translation => page.evaluate(translation => {
+    const data = window.shot({ translation });
+    let [x, y, count] = [0, 0, 0];
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] < 240 || data[i + 2] > 200) continue;
+      x += i / 4 % 256; y += Math.floor(i / 4 / 256); count++;
+    }
+    return { x: x / count, y: y / count, count };
+  }, translation);
+  const still = await face([0, 0, 0]);
+  const [right, up, near] = [await face([0.05, 0, 0]), await face([0, 0.05, 0]), await face([0, 0, 0.05])];
+  // 보이는 높이가 256픽셀에 약 0.725m이므로 0.05m는 약 18픽셀이다. 얼굴 앞면은 카메라에 더 가까워 조금 더 움직인다.
+  const about18 = value => assert.equal(value > 15 && value < 22, true, `${value}픽셀`);
+  about18(right.x - still.x);
+  about18(still.y - up.y);
+  assert.equal(Math.abs(right.y - still.y) < 1 && Math.abs(up.x - still.x) < 1, true);
+  assert.equal(near.count > still.count, true);
+});
+
+/** 불러오기가 끝난 뒤 화면에 적힌 안내. 잘 끝났으면 비어 있다. */
+async function finalStatus(page) {
+  await page.waitForFunction(() => !document.querySelector('[role=status]').textContent.includes('불러오는 중'), null, { timeout: 15_000 });
+  return page.locator('[role=status]').textContent();
+}
+
+test('the app shows the chosen model', async t => {
+  const page = await openApp(t, makeModel(), { probe: false });
+  assert.equal(await finalStatus(page), '');
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); // 첫 화면이 그려질 때까지
+  const { data } = await page.evaluate(async png => {
+    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+    const context = new OffscreenCanvas(image.width, image.height).getContext('2d');
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    return { data: new Set(Array.from({ length: pixels.length / 4 }, (_, i) => pixels.slice(i * 4, i * 4 + 3).join())).size };
+  }, (await page.locator('canvas').screenshot()).toString('base64'));
+  assert.equal(data > 4, true, `색이 ${data}개뿐임`); // 배경, 피부, 눈과 입, 옷
+});
+
+test('a model that cannot speak is not shown and the reason is', async t => {
+  for (const [options, reason] of [
+    [{ leaveOut: ['oh'] }, /oh:/],
+    [{ overrideMouth: { happy: 'blend' } }, /happy:.*blend/],
+  ]) {
+    const page = await openApp(t, makeModel(options), { probe: false });
+    assert.match(await finalStatus(page), reason);
+  }
+});
+
+test('the app says so when no model is chosen', async t => {
+  const page = await openApp(t, null, { probe: false });
+  assert.match(await finalStatus(page), /avatar\.config\.json/);
+});

@@ -4,23 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-
-const REPO = join(import.meta.dirname, '../..');
-const VITE = join(REPO, 'node_modules/vite/bin/vite.js');
-
-/** 저장소의 앱을 임시 폴더에 복사한다. 없으면 잘못된 에셋을 넣는 시험이 작업 중인 파일을 건드린다. */
-function copyApp(t) {
-  const root = mkdtempSync(join(tmpdir(), 'app-'));
-  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
-  for (const name of ['assets', 'index.html', 'package.json', 'src', 'vite.config.ts']) {
-    cpSync(join(REPO, name), join(root, name), { recursive: true });
-  }
-  symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'), 'junction');
-  return root;
-}
+import { copyApp, findAddress, REPO, stop, VITE } from './app-copy.js';
 
 /** 저작자를 밝혀야 하는 에셋 하나를 매니페스트에 적는다. change로 기록을 바꾼다. */
 function listHat(root, change = {}) {
@@ -180,25 +166,3 @@ test('the dev server opens and serves the notices when every asset passes', asyn
   assert.equal(response.status, 200);
   assert.equal(Array.isArray(await response.json()), true);
 });
-
-/** 서버를 끝내고 정말 끝날 때까지 기다린다. 없으면 시험이 끝나도 서버가 남아 CI가 멈춘다. */
-function stop(server) {
-  if (server.exitCode !== null) return;
-  return new Promise(done => {
-    server.once('close', done);
-    server.kill();
-  });
-}
-
-/** 서버가 화면에 적는 주소를 기다린다. 먼저 끝나 버리면 바로 실패한다. */
-function findAddress(server) {
-  return new Promise((resolve, reject) => {
-    let output = '';
-    server.stdout.setEncoding('utf8').on('data', text => {
-      output += text.replaceAll(/\x1b\[[0-9;]*m/g, '');
-      const found = output.match(/http:\/\/127\.0\.0\.1:\d+\//);
-      if (found) resolve(found[0]);
-    });
-    server.once('close', () => reject(new Error(`개발 서버가 열리지 않음\n${output}`)));
-  });
-}
