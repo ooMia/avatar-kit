@@ -1,16 +1,16 @@
-import { AmbientLight, DirectionalLight, Matrix3, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
+import { AmbientLight, DirectionalLight, PerspectiveCamera, Scene, Vector3, WebGLRenderer } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin } from '@pixiv/three-vrm';
 import type { VRM } from '@pixiv/three-vrm';
 import { applyPose } from './apply-pose.ts';
-import type { Avatar, Pose } from './apply-pose.ts';
+import type { Avatar, BoneName, Pose } from './apply-pose.ts';
 import { modelProblems } from './model-check.ts';
 
 /**
  * 모델 파일을 읽고, 이 앱에서 쓸 수 없으면 이유를 담은 오류를 던진다.
  * 없으면 표정이 빠진 모델이 정상처럼 화면에 뜬 채 입만 움직이지 않는다.
  */
-async function loadModel(url: string): Promise<VRM> {
+export async function loadModel(url: string): Promise<VRM> {
   const loader = new GLTFLoader().register(parser => new VRMLoaderPlugin(parser));
   const vrm: VRM | undefined = (await loader.loadAsync(url)).userData.vrm;
   if (!vrm) throw new Error('VRM 모델이 아닙니다.');
@@ -19,25 +19,15 @@ async function loadModel(url: string): Promise<VRM> {
   return vrm;
 }
 
-/**
- * 머리를 모델 기준 오른쪽·위·앞(m)으로 옮기는 함수를 만든다. 매번 기본 위치에서 새로 계산한다.
- * three-vrm의 정규화된 뼈는 엉덩이의 이동만 전달하므로 원본 머리뼈를 직접 옮긴다.
- * 원본 머리뼈의 위치는 목뼈의 축으로 적혀 있다. 축을 바꾸지 않으면 목뼈가 기울어진 모델에서 엉뚱한 쪽으로 간다.
- */
-function headMover(vrm: VRM): Avatar['moveHead'] {
-  const head = vrm.humanoid.getRawBoneNode('head')!;
-  const rest = head.position.clone();
+/** three-vrm 모델을 applyPose가 쓰는 모양으로 감싼다. 아직 자세를 넣지 않은 모델이어야 뼈의 높이를 바르게 잰다. */
+export function toAvatar(vrm: VRM): Avatar {
   vrm.scene.updateMatrixWorld(true);
-  const toParent = new Matrix3().setFromMatrix4(head.parent!.matrixWorld.clone().invert().multiply(vrm.scene.matrixWorld));
-  const offset = new Vector3();
-  return translation => { head.position.copy(rest).add(offset.set(...translation).applyMatrix3(toParent)); };
-}
-
-/** three-vrm 모델을 applyPose가 쓰는 모양으로 감싼다. */
-function toAvatar(vrm: VRM): Avatar {
+  const height = (name: BoneName) => vrm.humanoid.getRawBoneNode(name)?.getWorldPosition(new Vector3()).y;
+  const headHeight = height('head')!;
+  const heightToHead = (name: BoneName) => headHeight - (height(name) ?? headHeight); // 없는 뼈는 0
   return {
+    leverM: heightToHead('spine') + heightToHead('chest'),
     bone: name => vrm.humanoid.getNormalizedBoneNode(name),
-    moveHead: headMover(vrm),
     setExpression: (name, weight) => vrm.expressionManager?.setValue(name, weight),
     update: deltaSec => vrm.update(deltaSec),
   };

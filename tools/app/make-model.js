@@ -3,10 +3,10 @@
 
 /**
  * 뼈의 위치(m). 부모, 부모에서 떨어진 거리 순서다. 이름은 VRM 1.0의 뼈 이름이다.
- * upperChest와 neck은 없어도 되는 뼈이고 나머지는 모두 있어야 한다.
+ * chest, upperChest, neck은 없어도 되는 뼈이고 나머지는 모두 있어야 한다.
  */
 const BONES = {
-  hips: [null, [0, 0.9, 0]], spine: ['hips', [0, 0.1, 0]], upperChest: ['spine', [0, 0.15, 0]],
+  hips: [null, [0, 0.9, 0]], spine: ['hips', [0, 0.1, 0]], chest: ['spine', [0, 0.08, 0]], upperChest: ['chest', [0, 0.07, 0]],
   neck: ['upperChest', [0, 0.2, 0]], head: ['neck', [0, 0.1, 0]],
   leftUpperArm: ['upperChest', [0.2, 0.15, 0]], leftLowerArm: ['leftUpperArm', [0.25, 0, 0]], leftHand: ['leftLowerArm', [0.25, 0, 0]],
   rightUpperArm: ['upperChest', [-0.2, 0.15, 0]], rightLowerArm: ['rightUpperArm', [-0.25, 0, 0]], rightHand: ['rightLowerArm', [-0.25, 0, 0]],
@@ -71,7 +71,7 @@ export function makeModel({ leaveOut = [], overrideMouth = {} } = {}) {
       parent = BONES[parent][0];
     }
     const [x, y, z] = offset;
-    // 실제 모델처럼 목뼈를 90도 돌려 둔다. 머리 이동을 목뼈의 축 그대로 넣으면 엉뚱한 쪽으로 가는 것을 잡는다.
+    // 실제 모델처럼 목뼈를 90도 돌려 둔다. 원본 뼈를 그대로 돌리면 엉뚱한 쪽으로 가는 것을 잡는다.
     if (name === 'neck') nodes.push({ name, translation: offset, rotation: [0, 0, QUARTER, QUARTER] });
     else if (parent === 'neck') nodes.push({ name, translation: [y, -x, z], rotation: [0, 0, -QUARTER, QUARTER] });
     else nodes.push({ name, translation: offset });

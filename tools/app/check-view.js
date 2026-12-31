@@ -71,7 +71,9 @@ async function openApp(t, bytes, { probe }) {
 /** 브라우저 안에서 도는 시험 코드. 앱과 같은 createViewer를 부르고, 그린 직후의 픽셀을 읽는다. */
 const PROBE = `
 import modelUrl from 'virtual:avatar-model';
-import { createViewer } from './avatar/viewer.ts';
+import { Quaternion, Vector3 } from 'three';
+import { createViewer, loadModel, toAvatar } from './avatar/viewer.ts';
+import { applyPose } from './avatar/apply-pose.ts';
 
 const SIZE = 256;
 const canvas = document.createElement('canvas');
@@ -96,6 +98,26 @@ window.ready = createViewer(canvas, modelUrl).then(viewer => {
     return count;
   };
 }).then(() => null, error => error.message);
+
+/** 신호마다 목뼈에서 머리뼈까지 거리가 처음과 달라진 비율, 그리고 머리가 옮겨 간 거리(m)와 방향이 바뀐 각도(rad). */
+window.measureNeck = async signals => {
+  const vrm = await loadModel(modelUrl);
+  const avatar = toAvatar(vrm);
+  const zero = () => [0, 0, 0];
+  const read = ({ bones = {}, translation = zero() }) => {
+    const expressions = { vowels: { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 }, blink: 0, emotion: {} };
+    applyPose(avatar, { rotation: { head: zero(), neck: zero(), upperChest: zero(), ...bones }, translation, expressions }, 0);
+    vrm.scene.updateMatrixWorld(true);
+    const [head, neck] = ['head', 'neck'].map(name => vrm.humanoid.getRawBoneNode(name));
+    const at = head.getWorldPosition(new Vector3());
+    return { at, length: at.distanceTo(neck.getWorldPosition(new Vector3())), facing: head.getWorldQuaternion(new Quaternion()) };
+  };
+  const rest = read({});
+  return signals.map(signal => {
+    const now = read(signal);
+    return { stretch: now.length / rest.length - 1, moved: now.at.clone().sub(rest.at).toArray(), turned: now.facing.angleTo(rest.facing) };
+  });
+};
 `;
 
 for (const [name, read] of models) {
@@ -142,10 +164,20 @@ for (const [name, read] of models) {
       }
     });
 
-    await t.test(`${name}: the head moves up, right and toward the viewer, and comes back`, async () => {
-      for (const [axis, translation] of Object.entries({ x: [0.05, 0, 0], y: [0, 0.05, 0], z: [0, 0, 0.05] })) {
-        await assertMoves(`head ${axis}`, { translation });
+    await t.test(`${name}: the head moves sideways and forward by leaning, and comes back`, async () => {
+      for (const [axis, translation] of Object.entries({ x: [0.05, 0, 0], z: [0, 0, 0.05] })) {
+        await assertMoves(`머리 이동 ${axis}`, { translation });
       }
+      assert.equal((await measure({ translation: [0, 0.1, 0] })).on, 0, '위아래 이동은 받지 않는다');
+    });
+
+    await t.test(`${name}: the neck never stretches and leaning keeps the face level`, async () => {
+      const moves = [[0.02, 0, 0], [0.05, 0, 0], [-0.1, 0.1, 0], [0, -0.1, 0.1], [0, 0, -0.1], [0.1, 0.1, 0.1]].map(translation => ({ translation }));
+      const turns = { head: [0.5, 0.5, 0.5], neck: [0.26, -0.26, 0.26], upperChest: [0.16, 0.16, -0.16] };
+      const results = await page.evaluate(signals => window.measureNeck(signals), [...moves, ...moves.map(move => ({ ...move, bones: turns }))]);
+      for (const { stretch } of results) assert.equal(Math.abs(stretch) < 1e-4, true, `목 길이가 ${(stretch * 100).toFixed(1)}% 달라짐`);
+      for (const { turned } of results.slice(0, moves.length)) assert.equal(turned < 1e-3, true, `얼굴이 ${turned}rad 돌아감`);
+      t.diagnostic(`${name} | 머리 이동 2, 5, 10cm(왼쪽) 신호에 실제로 간 거리: ${results.slice(0, 3).map(({ moved }) => (moved[0] * 100).toFixed(1)).join(', ')}cm`);
     });
 
     if (!hasChest) {
@@ -156,7 +188,7 @@ for (const [name, read] of models) {
   });
 }
 
-test('the head moves in the direction of the signal even when the neck bone is turned', async t => {
+test('the head moves in the direction of the signal', async t => {
   const page = await openApp(t, makeModel(), { probe: true });
   assert.equal(await page.evaluate(() => window.ready), null);
   /** 얼굴색 픽셀의 가운데 위치와 개수. */
@@ -170,20 +202,12 @@ test('the head moves in the direction of the signal even when the neck bone is t
     return { x: x / count, y: y / count, count };
   }, translation);
   const still = await face([0, 0, 0]);
-  const [right, up, near] = [await face([0.05, 0, 0]), await face([0, 0.05, 0]), await face([0, 0, 0.05])];
-  // 보이는 높이가 256픽셀에 약 0.725m이므로 0.05m는 약 18픽셀이다. 얼굴 앞면은 카메라에 더 가까워 조금 더 움직인다.
-  const about18 = value => assert.equal(value > 15 && value < 22, true, `${value}픽셀`);
-  about18(right.x - still.x);
-  about18(still.y - up.y);
-  assert.equal(Math.abs(right.y - still.y) < 1 && Math.abs(up.x - still.x) < 1, true);
+  const [right, near] = [await face([0.02, 0, 0]), await face([0, 0, 0.05])];
+  // 보이는 높이가 256픽셀에 약 0.725m이므로 0.02m는 약 7픽셀이다. 얼굴 앞면은 카메라에 더 가까워 조금 더 움직인다.
+  assert.equal(right.x - still.x > 5.5 && right.x - still.x < 9, true, `${right.x - still.x}픽셀`);
+  assert.equal(Math.abs(right.y - still.y) < 1, true);
   assert.equal(near.count > still.count, true);
 });
-
-/** 불러오기가 끝난 뒤 화면에 적힌 안내. 잘 끝났으면 비어 있다. */
-async function finalStatus(page) {
-  await page.waitForFunction(() => !document.querySelector('[role=status]').textContent.includes('불러오는 중'), null, { timeout: 15_000 });
-  return page.locator('[role=status]').textContent();
-}
 
 test('the face turns to its left for a positive yaw and down for a positive pitch', async t => {
   const page = await openApp(t, makeModel(), { probe: true });
@@ -203,6 +227,12 @@ test('the face turns to its left for a positive yaw and down for a positive pitc
   assert.equal((await features([0, 0.2, 0])).x - still.x > 1, true);
   assert.equal((await features([0.2, 0, 0])).y - still.y > 1, true);
 });
+
+/** 불러오기가 끝난 뒤 화면에 적힌 안내. 잘 끝났으면 비어 있다. */
+async function finalStatus(page) {
+  await page.waitForFunction(() => !document.querySelector('[role=status]').textContent.includes('불러오는 중'), null, { timeout: 15_000 });
+  return page.locator('[role=status]').textContent();
+}
 
 test('the app shows the chosen model', async t => {
   const page = await openApp(t, makeModel(), { probe: false });

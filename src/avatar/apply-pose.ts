@@ -14,10 +14,12 @@ export interface Pose {
   expressions: ExpressionWeights;
 }
 
+export type BoneName = ChainBone | 'spine' | 'chest';
+
 /** 여기서 쓰는 모델의 기능. 화면 없이도 시험할 수 있게 three-vrm에서 쓰는 부분만 적는다. */
 export interface Avatar {
-  bone(name: ChainBone): { quaternion: { set(x: number, y: number, z: number, w: number): unknown } } | null;
-  moveHead(offset: Vector): void;
+  bone(name: BoneName): { quaternion: { set(x: number, y: number, z: number, w: number): unknown } } | null;
+  leverM: number; // 허리뼈와 가슴뼈에서 머리뼈까지의 높이를 더한 값. 기울기 1rad에 머리가 옮겨 가는 거리다
   setExpression(name: string, weight: number): void;
   update(deltaSec: number): void;
 }
@@ -28,7 +30,6 @@ export interface Avatar {
  */
 export function applyPose(avatar: Avatar, pose: Pose, deltaSec: number): void {
   for (const name of BONES) avatar.bone(name)?.quaternion.set(...quaternionYXZ(pose.rotation[name]));
-  avatar.moveHead(pose.translation);
 
   const { vowels, blink, emotion } = pose.expressions;
   for (const name of VOWELS) avatar.setExpression(name, vowels[name]);
