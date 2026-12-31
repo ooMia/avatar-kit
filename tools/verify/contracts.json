@@ -304,8 +304,8 @@
     "id": "S3-1b",
     "rule": "앱 설정에 라이선스 검사가 연결되어 있다",
     "file": "vite.config.ts",
-    "find": "plugins: [licenseGate(root)]",
-    "replace": "plugins: [] as { name: string }[]"
+    "find": "licenseGate(root), modelFile",
+    "replace": "modelFile"
   },
   {
     "id": "S3-1c",
@@ -369,5 +369,68 @@
     "file": "src/licenses/vite-gate.ts",
     "find": "const problems = buildNotices(root);",
     "replace": "const problems: string[] = [];"
+  },
+  {
+    "id": "S3-4a",
+    "rule": "모델에 넘기는 값을 모두 넣은 뒤에 모델을 갱신한다",
+    "file": "src/avatar/apply-pose.ts",
+    "find": "  avatar.moveHead(pose.translation);\n",
+    "replace": "  avatar.moveHead(pose.translation);\n  avatar.update(0);\n"
+  },
+  {
+    "id": "S3-4b",
+    "rule": "입력에 없는 감정은 0으로 되돌린다",
+    "file": "src/avatar/apply-pose.ts",
+    "find": "for (const name of EMOTIONS) avatar.setExpression(name, emotion[name] ?? 0);",
+    "replace": "for (const name of EMOTIONS) if (name in emotion) avatar.setExpression(name, emotion[name]!);"
+  },
+  {
+    "id": "S3-4c",
+    "rule": "머리·목·가슴은 각자의 회전값을 받는다",
+    "file": "src/avatar/apply-pose.ts",
+    "find": "quaternionYXZ(pose.rotation[name])",
+    "replace": "quaternionYXZ(pose.rotation.head)"
+  },
+  {
+    "id": "S3-4d",
+    "rule": "머리카락과 옷의 흔들림에 넘기는 시간은 1/30초를 넘지 않는다",
+    "file": "src/avatar/apply-pose.ts",
+    "find": "Math.min(deltaSec, MAX_DELTA_SEC)",
+    "replace": "deltaSec"
+  },
+  {
+    "id": "S3-5a",
+    "rule": "다섯 가지 입 모양 중 하나라도 없는 모델은 이유를 붙여 거절한다",
+    "file": "src/avatar/model-check.ts",
+    "find": "VOWELS.filter(name => !find(name))",
+    "replace": "VOWELS.filter(() => false)"
+  },
+  {
+    "id": "S3-5b",
+    "rule": "켜면 말하는 입을 가리는 감정이 있는 모델은 이유를 붙여 거절한다",
+    "file": "src/avatar/model-check.ts",
+    "find": "(find(name)?.overrideMouth ?? 'none') !== 'none'",
+    "replace": "(find(name)?.overrideMouth ?? 'none') === 'block'"
+  },
+  {
+    "id": "S3-6a",
+    "rule": "설정에 적은 모델만 앱에 넣고, assets/에 없는 파일이면 거절한다",
+    "file": "src/avatar/model-file.ts",
+    "find": "if (!listFiles(join(root, 'assets')).includes(model)) throw",
+    "replace": "if (false) throw"
+  },
+  {
+    "id": "S3-6b",
+    "rule": "앱 설정에 모델을 고르는 기능이 연결되어 있다",
+    "file": "vite.config.ts",
+    "find": ", modelFile(root)]",
+    "replace": "]"
+  },
+  {
+    "id": "S3-6c",
+    "rule": "없어도 되는 뼈가 없는 모델에서는 그 뼈의 회전만 건너뛴다",
+    "file": "src/avatar/apply-pose.ts",
+    "find": "avatar.bone(name)?.quaternion",
+    "replace": "avatar.bone(name)!.quaternion"
   }
 ]

@@ -185,6 +185,25 @@ async function finalStatus(page) {
   return page.locator('[role=status]').textContent();
 }
 
+test('the face turns to its left for a positive yaw and down for a positive pitch', async t => {
+  const page = await openApp(t, makeModel(), { probe: true });
+  assert.equal(await page.evaluate(() => window.ready), null);
+  /** 눈과 입, 즉 화면 위쪽 절반에 있는 어두운 픽셀의 가운데 위치. 아래쪽의 목은 고개를 숙이면 가려지므로 뺀다. */
+  const features = head => page.evaluate(head => {
+    const data = window.shot({ bones: { head } });
+    let [x, y, count] = [0, 0, 0];
+    for (let i = 0; i < data.length / 2; i += 4) {
+      if (data[i] + data[i + 1] + data[i + 2] > 200 || data[i + 2] > 90) continue;
+      x += i / 4 % 256; y += Math.floor(i / 4 / 256); count++;
+    }
+    return { x: x / count, y: y / count };
+  }, head);
+  const still = await features([0, 0, 0]);
+  // 모델이 우리를 마주 보므로, 모델의 왼쪽은 화면의 오른쪽이다.
+  assert.equal((await features([0, 0.2, 0])).x - still.x > 1, true);
+  assert.equal((await features([0.2, 0, 0])).y - still.y > 1, true);
+});
+
 test('the app shows the chosen model', async t => {
   const page = await openApp(t, makeModel(), { probe: false });
   assert.equal(await finalStatus(page), '');
