@@ -6,7 +6,7 @@ import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { readGltf } from '../../src/licenses/glb.ts';
@@ -17,6 +17,7 @@ const VOWELS = ['aa', 'ih', 'ou', 'ee', 'oh'];
 const models = [
   ['시험용 모델', () => makeModel()],
   ['가슴 뼈가 없는 시험용 모델', () => makeModel({ leaveOut: ['upperChest'] })],
+  ['허리 위 뼈가 하나뿐인 시험용 모델', () => makeModel({ leaveOut: ['chest', 'upperChest'] })],
   ...(process.env.MODELS ?? '').split(delimiter).filter(Boolean).map(path => [basename(path), () => readFileSync(path)]),
 ];
 
@@ -45,14 +46,27 @@ function recordOf(bytes) {
   };
 }
 
+/** Vite 서버를 열고 그 주소를 브라우저로 본다. */
+async function openServer(t, root, ...args) {
+  const server = spawn(process.execPath, [VITE, ...args, '--host', '127.0.0.1', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
+  t.after(() => stop(server));
+  const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
+  t.after(() => page.close());
+  await page.goto(await findAddress(server));
+  return page;
+}
+
+/** 모델을 assets/에 넣고, 매니페스트와 설정에 적는다. */
+function chooseModel(root, bytes) {
+  writeFileSync(join(root, 'assets/model.vrm'), bytes);
+  writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify([recordOf(bytes)]));
+  writeFileSync(join(root, 'avatar.config.json'), JSON.stringify({ model: 'model.vrm' }));
+}
+
 /** 모델 하나를 설정에 적은 앱을 만들고, 만든 앱을 브라우저에서 연다. probe면 화면 대신 시험용 페이지를 넣는다. */
 async function openApp(t, bytes, { probe }) {
   const root = copyApp(t);
-  if (bytes) {
-    writeFileSync(join(root, 'assets/model.vrm'), bytes);
-    writeFileSync(join(root, 'assets/licenses.manifest.json'), JSON.stringify([recordOf(bytes)]));
-  }
-  writeFileSync(join(root, 'avatar.config.json'), JSON.stringify({ model: bytes ? 'model.vrm' : null }));
+  if (bytes) chooseModel(root, bytes);
   if (probe) {
     writeFileSync(join(root, 'index.html'), '<script type="module" src="/src/probe.js"></script>');
     writeFileSync(join(root, 'src/probe.js'), PROBE);
@@ -60,12 +74,7 @@ async function openApp(t, bytes, { probe }) {
   const built = spawnSync(process.execPath, [VITE, 'build'], { cwd: root, encoding: 'utf8' });
   assert.equal(built.status, 0, built.stdout + built.stderr);
 
-  const server = spawn(process.execPath, [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => stop(server));
-  const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
-  t.after(() => page.close());
-  await page.goto(await findAddress(server));
-  return page;
+  return openServer(t, root, 'preview');
 }
 
 /** 브라우저 안에서 도는 시험 코드. 앱과 같은 createViewer를 부르고, 그린 직후의 픽셀을 읽는다. */
@@ -261,4 +270,59 @@ test('a model that cannot speak is not shown and the reason is', async t => {
 test('the app says so when no model is chosen', async t => {
   const page = await openApp(t, null, { probe: false });
   assert.match(await finalStatus(page), /avatar\.config\.json/);
+});
+
+/** 내 컴퓨터에 모델을 둔 앱. 모델 설정은 저장소에 있는 그대로(없음) 둔다. */
+function copyAppWithMyModel(t) {
+  const root = copyApp(t);
+  mkdirSync(join(root, 'local-models'));
+  writeFileSync(join(root, 'local-models/내 모델.vrm'), makeModel());
+  writeFileSync(join(root, 'avatar.config.local.json'), JSON.stringify({ model: '내 모델.vrm' }));
+  return root;
+}
+
+/** 아바타만 찍은 화면. 막대가 움직인 것을 아바타가 움직인 것으로 세지 않도록 조절 막대는 숨긴다. */
+const picture = async page => (await page.locator('canvas').screenshot({ style: 'form { visibility: hidden }' })).toString('base64');
+
+/** 화면이 picture와 같아지거나(same) 달라질 때까지 5초 동안 기다린다. 머리는 용수철로 따라가므로 바로 바뀌지 않는다. */
+async function becomes(page, before, same) {
+  for (const end = Date.now() + 5000; Date.now() < end; await new Promise(done => setTimeout(done, 50))) {
+    if ((await picture(page) === before) === same) return true;
+  }
+  return false;
+}
+
+test('on the development screen my model follows the sliders and comes back at zero', async t => {
+  const page = await openServer(t, copyAppWithMyModel(t));
+  assert.equal(await finalStatus(page), '');
+  assert.equal(await page.getByRole('slider').count(), 16);
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))); // 첫 화면이 그려질 때까지
+  const neutral = await picture(page);
+  for (const slider of await page.getByRole('slider').all()) {
+    const name = await slider.getAttribute('name');
+    await slider.fill(await slider.getAttribute('max'));
+    // 시험용 모델의 표정은 입 모양, 눈 깜빡임, 웃음뿐이라 나머지 감정은 화면이 바뀌지 않는다.
+    if (!['angry', 'sad', 'relaxed', 'surprised'].includes(name)) assert.equal(await becomes(page, neutral, false), true, `${name}: 화면이 바뀌지 않음`);
+    await page.getByRole('button', { name: '모두 0으로' }).click();
+    assert.equal(await slider.inputValue(), '0');
+    assert.equal(await becomes(page, neutral, true), true, `${name}: 0으로 돌렸는데 처음 화면과 다름`);
+  }
+});
+
+test('the built app has neither my model nor the sliders', async t => {
+  for (const recorded of [null, makeModel({ leaveOut: ['upperChest'] })]) {
+    const root = copyAppWithMyModel(t);
+    if (recorded) chooseModel(root, recorded);
+    const built = spawnSync(process.execPath, [VITE, 'build'], { cwd: root, encoding: 'utf8' });
+    assert.equal(built.status, 0, built.stdout + built.stderr);
+    const files = readdirSync(join(root, 'dist'), { recursive: true }).map(String);
+    const models = files.filter(file => file.endsWith('.vrm')).map(file => readFileSync(join(root, 'dist', file)));
+    assert.deepEqual(models, recorded ? [recorded] : []);
+
+    const page = await openServer(t, root, 'preview');
+    assert.match(await finalStatus(page), recorded ? /^$/ : /모델이 아직 정해지지 않았습니다/);
+    assert.equal(await page.getByRole('slider').count(), 0);
+    const code = files.filter(file => file.endsWith('.js')).map(file => readFileSync(join(root, 'dist', file), 'utf8')).join();
+    for (const text of ['모두 0으로', 'local-models']) assert.equal(code.includes(text), false, text);
+  }
 });

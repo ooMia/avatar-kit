@@ -156,6 +156,14 @@ test('a license problem keeps the dev server from starting', t => {
   assert.match(output, /parts\/new\.png/);
 });
 
+test('the dev server does not start when the model chosen for my computer is missing', t => {
+  const root = copyApp(t);
+  writeFileSync(join(root, 'avatar.config.local.json'), JSON.stringify({ model: 'missing.vrm' }));
+  const { status, output } = run(root, '--run', 'dev');
+  assert.equal(status, 1, output);
+  assert.match(output, /missing\.vrm/);
+});
+
 test('the dev server opens and serves the notices when every asset passes', async t => {
   let server;
   // 폴더를 지우기 전에 서버부터 끝낸다. Windows는 실행 중인 프로그램이 쓰는 폴더를 지우지 못한다.

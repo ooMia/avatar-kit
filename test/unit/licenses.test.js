@@ -161,7 +161,7 @@ test('CC BY-NC-ND 1.0 uses its historical ND-NC URL but still forbids commercial
 });
 
 test('a CC address must select the declared jurisdiction and license', () => {
-  for (const suffix of ['de/', 'de/legalcode', '../../by-nc/4.0/', 'other']) {
+  for (const suffix of ['de/', 'de/legalcode', '../../by-nc/4.0/', '../4.0/', 'other']) {
     assertRejected(withCC('CC-BY-3.0', CC + '/by/3.0/' + suffix), /표준 이름/);
   }
   for (const suffix of ['', 'legalcode', 'deed.ko', 'legalcode.de#s3']) {
