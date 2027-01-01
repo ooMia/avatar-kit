@@ -6,3 +6,6 @@ mutation.txt
 public/licenses/
 # 앱 빌드 결과
 dist/
+# 내 컴퓨터에만 두는 모델과 그 설정
+local-models/
+avatar.config.local.json
