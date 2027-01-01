@@ -245,6 +245,12 @@ test('a manifest that is not a list is rejected', t => {
   assertOneProblem(buildNotices(makeProject(t, { assets: [] })), /목록/);
 });
 
+test('a missing manifest stops the check instead of counting as an empty list', t => {
+  const root = makeProject(t, [], {});
+  rmSync(join(root, 'assets/licenses.manifest.json'));
+  assert.throws(() => buildNotices(root), { code: 'ENOENT' });
+});
+
 test('a failed check leaves no notice from an earlier run', t => {
   const asset = { ...creditNotNeeded, file: 'hat.png', sha256: sha256('png') };
   const root = makeProject(t, [asset], { 'hat.png': 'png' });

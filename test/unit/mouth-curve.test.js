@@ -29,6 +29,11 @@ test('a short pause between sentences closes the mouth', () => {
   assert.equal(mouthAt(curveOf([0.5, 0.5], [0.3, 0], [0.5, 0.5]), 0.66), 0);
 });
 
+test('a pause of 0.1 seconds between words already makes the mouth smaller', () => {
+  const curve = curveOf([0.5, 0.5], [0.1, 0], [0.5, 0.5]);
+  assert.equal(Math.min(...range(0.5, 0.65).map(sec => mouthAt(curve, sec))) < 0.3, true);
+});
+
 test('a quiet recording moves the mouth as much as a loud one', () => {
   const [quiet, loud] = [curveOf([0.5, 0.05]), curveOf([0.5, 0.8])];
   for (const sec of range(0, 0.6)) assert.equal(Math.abs(mouthAt(quiet, sec) - mouthAt(loud, sec)) < 0.01, true);
