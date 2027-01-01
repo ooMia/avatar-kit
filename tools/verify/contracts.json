@@ -516,5 +516,19 @@
     "file": "src/avatar/model-file.ts",
     "find": "existsSync(local) ? local : join(root, CONFIG)",
     "replace": "join(root, CONFIG)"
+  },
+  {
+    "id": "S3-10a",
+    "rule": "한 방향으로 아무리 크게 입력해도 머리·목·가슴이 돌아간 각도의 합은 저장소 주인이 기괴하다고 본 약 64도보다 작다",
+    "file": "src/control-core.ts",
+    "find": "limitRad: Math.PI / 6",
+    "replace": "limitRad: Math.PI / 4"
+  },
+  {
+    "id": "S2-4e",
+    "rule": "CC 주소의 `../` 때문에 실제로는 다른 판본을 가리키면 거절한다",
+    "file": "src/licenses/manifest.ts",
+    "find": "if (!page.startsWith(address)) return false;",
+    "replace": ""
   }
 ]

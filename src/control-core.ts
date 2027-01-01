@@ -49,7 +49,8 @@ export interface ControlCoreParams {
 export const DEFAULT_PARAMS: ControlCoreParams = {
   gain: 3.5, attackSec: 0.2, maxDtSec: 1 / 30,
   bones: {
-    head:       { weight: 0.70, stiffness: 260, damping: 26, limitRad: Math.PI },
+    // 머리 30°에 목 15°와 가슴 9°가 더해져 얼굴은 한 방향으로 54°까지 돈다. 저장소 주인이 기괴하다고 본 그림은 64°였다(#4).
+    head:       { weight: 0.70, stiffness: 260, damping: 26, limitRad: Math.PI / 6 },
     neck:       { weight: 0.22, stiffness:  90, damping: 14, limitRad: 0.26 },
     upperChest: { weight: 0.08, stiffness:  45, damping: 10, limitRad: 0.16 },
   },
