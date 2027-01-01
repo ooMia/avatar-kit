@@ -11,7 +11,8 @@ export function copyApp(t) {
   const root = mkdtempSync(join(tmpdir(), 'app-'));
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   for (const name of ['assets', 'avatar.config.json', 'index.html', 'package.json', 'src', 'vite.config.ts']) {
-    cpSync(join(REPO, name), join(root, name), { recursive: true });
+    // 이 컴퓨터에만 둔 모델은 빼고 복사한다. 넣으면 시험 결과가 컴퓨터마다 달라진다.
+    cpSync(join(REPO, name), join(root, name), { recursive: true, filter: path => path !== join(REPO, 'assets/local') });
   }
   symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'), 'junction');
   return root;

@@ -285,3 +285,21 @@ test('the command writes both files only when every asset passes', t => {
   assert.match(refused.stderr, /- avatar-base: commercial_use[^]*문제 1개/);
   assert.equal(existsSync(output(bad, 'NOTICE.txt')), false);
 });
+
+test('a file kept only on this computer passes with its own record and appears in the notices', t => {
+  const hat = { ...creditNotNeeded, ...creditNeeded, asset_id: 'local-hat', file: 'local/hat.png', sha256: sha256('png') };
+  const files = { 'local/hat.png': 'png', 'local/avatar.config.json': '{}' };
+  const root = makeProject(t, [], { ...files, 'local/licenses.manifest.json': JSON.stringify([hat]) });
+  assert.deepEqual(buildNotices(root), []);
+  assert.match(readFileSync(join(root, 'public/licenses/NOTICE.txt'), 'utf8'), /Hat Studio/);
+});
+
+test('a file kept only on this computer is rejected without a good record', t => {
+  const hat = { ...creditNotNeeded, ...creditNeeded, asset_id: 'local-hat', file: 'local/hat.png', sha256: sha256('png') };
+  const check = local => buildNotices(makeProject(t, [], { 'local/hat.png': 'png', ...(local && { 'local/licenses.manifest.json': JSON.stringify(local) }) }));
+  for (const [local, reason] of [[null, /local\/hat\.png/], [[], /local\/hat\.png/], [[{ ...hat, commercial_use: 'disallow' }], /local-hat: commercial_use/], [{}, /local\/licenses\.manifest\.json/]]) {
+    const problems = check(local);
+    assert.equal(problems.length > 0, true);
+    assert.match(problems.join('\n'), reason);
+  }
+});

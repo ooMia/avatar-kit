@@ -6,13 +6,39 @@
   <title>Avatar Kit</title>
   <style>
     body { margin: 0; font-family: system-ui, sans-serif; }
-    canvas { display: block; width: 100%; height: 80vh; }
+    canvas { display: block; width: 100%; height: 70vh; }
+    form { margin: 1rem; }
+    details label { display: block; }
     p { margin: 1rem; white-space: pre-line; }
   </style>
 </head>
 <body>
   <canvas aria-label="아바타 화면"></canvas>
   <p role="status">아바타를 불러오는 중입니다.</p>
+  <form>
+    <label>음성 파일 <input type="file" name="voice" accept="audio/*"></label>
+    <button type="button" name="play">재생</button>
+    <button type="button" name="stop">멈추기</button>
+    <details>
+      <summary>직접 움직여 보기</summary>
+      <label>끄덕이기 <input type="range" name="pitch" min="-0.7" max="0.7" step="0.01" value="0"></label>
+      <label>좌우로 돌리기 <input type="range" name="yaw" min="-0.7" max="0.7" step="0.01" value="0"></label>
+      <label>갸웃하기 <input type="range" name="roll" min="-0.7" max="0.7" step="0.01" value="0"></label>
+      <label>옆으로 옮기기 <input type="range" name="x" min="-0.1" max="0.1" step="0.01" value="0"></label>
+      <label>앞뒤로 옮기기 <input type="range" name="z" min="-0.1" max="0.1" step="0.01" value="0"></label>
+      <label>표정
+        <select name="emotion">
+          <option value="neutral">무표정</option>
+          <option value="happy">기쁨</option>
+          <option value="angry">화남</option>
+          <option value="sad">슬픔</option>
+          <option value="relaxed">편안함</option>
+          <option value="surprised">놀람</option>
+        </select>
+      </label>
+      <button type="reset">처음으로</button>
+    </details>
+  </form>
   <p><a href="/licenses/NOTICE.txt">사용한 에셋의 저작자 고지</a></p>
   <script type="module" src="/src/main.ts"></script>
 </body>

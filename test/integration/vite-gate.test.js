@@ -92,6 +92,13 @@ test('code, notices and recorded files may be in the finished app', t => {
   assert.equal(existsSync(join(root, 'dist/hat-1a2b.png')), true);
 });
 
+test('a file recorded only on this computer may be in the finished app', t => {
+  const { root, check } = finish(t, { 'hat-1a2b.png': 'hat' });
+  mkdirSync(join(root, 'assets/local'));
+  writeFileSync(join(root, 'assets/local/licenses.manifest.json'), JSON.stringify([{ sha256: createHash('sha256').update('hat').digest('hex') }]));
+  assert.doesNotThrow(check);
+});
+
 test('a file that only looks like code by its name is not taken for code', t => {
   for (const [name, originalFileNames] of [['hat.js', ['src/hat.js']], ['hat.css', ['src/hat.css', 'src/a.png']], ['hat.css', []], ['hat.html', ['src/hat.html']]]) {
     const { root, check } = finish(t, { [name]: 'hat' }, [], { [name]: { type: 'asset', originalFileNames } });
