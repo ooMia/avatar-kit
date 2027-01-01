@@ -6,3 +6,8 @@ mutation.txt
 public/licenses/
 # 앱 빌드 결과
 dist/
+# 이 컴퓨터에만 두는 모델과 그 기록. 모델 파일은 어디에 두든 올리지 않는다.
+assets/local/
+*.vrm
+*.vrma
+*.vroid

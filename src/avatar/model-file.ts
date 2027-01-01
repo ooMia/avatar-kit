@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { listFiles } from '../licenses/build.ts';
+import { listFiles, LOCAL_CONFIG } from '../licenses/build.ts';
 
-/** 쓸 모델을 적는 유일한 곳. 값은 assets/부터의 경로이고, 아직 없으면 null이다. */
+/** 쓸 모델을 적는 유일한 곳. 값은 assets/부터의 경로이고, 아직 없으면 null이다. assets/local/에 같은 이름의 설정이 있으면 그것을 쓴다. */
 const CONFIG = 'avatar.config.json';
 
 /** 화면 코드가 import하는 이름. 실제 파일은 없고 modelFile이 내용을 만들어 준다. */
@@ -18,7 +18,8 @@ export function modelFile(root: string) {
     resolveId: (id: string) => (id === MODEL_MODULE ? id : undefined),
     load(id: string): string | undefined {
       if (id !== MODEL_MODULE) return undefined;
-      const { model } = JSON.parse(readFileSync(join(root, CONFIG), 'utf8'));
+      const local = join(root, 'assets', LOCAL_CONFIG);
+      const { model } = JSON.parse(readFileSync(existsSync(local) ? local : join(root, CONFIG), 'utf8'));
       if (model === null) return 'export default null;';
       // assets/의 실제 파일 목록과 맞춰 본다. 오타를 바로 알려 주고, 라이선스 검사를 받지 않는 폴더도 막는다.
       if (!listFiles(join(root, 'assets')).includes(model)) throw new Error(`${CONFIG}의 model "${model}"이 assets/에 없습니다.`);

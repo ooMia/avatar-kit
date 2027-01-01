@@ -370,18 +370,15 @@ test('a file that is not sound is explained on the screen', async t => {
 
 test('the sliders and the emotion menu move the avatar', async t => {
   const page = await openTalker(t);
-  const changed = () => page.evaluate(() => window.frames.at(-1).changed);
+  /** 화면이 처음과 달라지거나(true) 처음으로 돌아올 때까지(false) 기다린다. */
+  const waitForChange = wanted => page.waitForFunction(wanted => window.frames.at(-1).changed > 0 === wanted, wanted, { timeout: 5_000 }).then(() => true, () => false);
   await page.evaluate(() => { document.querySelector('details').open = true; });
-  await page.waitForTimeout(200);
   for (const name of ['pitch', 'yaw', 'roll', 'x', 'z']) {
     await page.locator(`[name=${name}]`).evaluate(input => { input.value = input.max; });
-    await page.waitForTimeout(500);
-    assert.equal(await changed() > 0, true, name);
+    assert.equal(await waitForChange(true), true, name);
     await page.click('[type=reset]');
-    await page.waitForTimeout(2000);
-    assert.equal(await changed(), 0, `${name}: 처음으로 돌아오지 않음`);
+    assert.equal(await waitForChange(false), true, `${name}: 처음으로 돌아오지 않음`);
   }
   await page.selectOption('[name=emotion]', 'happy');
-  await page.waitForTimeout(200);
-  assert.equal(await changed() > 0, true, 'happy');
+  assert.equal(await waitForChange(true), true, 'happy');
 });
