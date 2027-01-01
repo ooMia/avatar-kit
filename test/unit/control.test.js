@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createState, stepControlCore as step, quaternionYXZ, outputExpressions, fixedDt } from '../../src/control-core.ts';
 
 const bones = ['head', 'neck', 'upperChest'];
-const limits = [Math.PI, .26, .16];
+const limits = [Math.PI / 6, .26, .16];
 const gains = [2.45, .77, .28];
 const vowels = v => ({ aa:v, ih:v, ou:v, ee:v, oh:v });
 function mock(timestampMs, pose = {}) {
@@ -235,4 +235,21 @@ test('T2 turning the other way mirrors the motion within the same limits', () =>
   const atLimit = createState();
   atLimit.axes.neck[1] = { target:-.26, value:-.26, velocity:-1 };
   assert.equal(step(atLimit, mock(0,{yaw:-.35}), fixedDt).state.axes.neck[1].velocity, 0);
+});
+
+test('T2 the face never turns as far as the angle the owner called grotesque', () => {
+  // 저장소 주인이 "45도 이상으로는 기괴해진다"고 본 그림(#4, 2027-01-01)에서 세 뼈가 돌아간 각도의 합. 약 64도다.
+  const grotesque = Math.PI / 4 + Math.PI / 4 * (gains[1] + gains[2]) / gains[0];
+  ['pitch', 'yaw', 'roll'].forEach((axis, i) => {
+    for (const input of [4, -4]) {
+      let state = createState(), face;
+      for (let n = 0; n < 240; n++) {
+        const out = step(state, mock(n, { [axis]:input }), 1/60);
+        state = out.state;
+        face = bones.reduce((sum, bone) => sum + out.rotation[bone][i], 0);
+        assert.ok(Math.abs(face) < grotesque - .1, `${axis} ${input}: ${face}`);
+      }
+      assert.ok(face * input > 0);
+    }
+  });
 });

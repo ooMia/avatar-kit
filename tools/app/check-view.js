@@ -17,6 +17,7 @@ const VOWELS = ['aa', 'ih', 'ou', 'ee', 'oh'];
 const models = [
   ['시험용 모델', () => makeModel()],
   ['가슴 뼈가 없는 시험용 모델', () => makeModel({ leaveOut: ['upperChest'] })],
+  ['허리 위 뼈가 하나뿐인 시험용 모델', () => makeModel({ leaveOut: ['chest', 'upperChest'] })],
   ...(process.env.MODELS ?? '').split(delimiter).filter(Boolean).map(path => [basename(path), () => readFileSync(path)]),
 ];
 
