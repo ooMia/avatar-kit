@@ -25,6 +25,16 @@ test('the app gets the model written in the settings, and only that one', t => {
   assert.equal(load(t, 'models/b.vrm'), 'export { default } from "/assets/models/b.vrm?url";');
 });
 
+test('a choice kept only on this computer wins over the shared one', t => {
+  const root = mkdtempSync(join(tmpdir(), 'model-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, 'assets/local'), { recursive: true });
+  writeFileSync(join(root, 'assets/local/mine.vrm'), 'a');
+  writeFileSync(join(root, 'avatar.config.json'), '{ "model": null }');
+  writeFileSync(join(root, 'assets/local/avatar.config.json'), '{ "model": "local/mine.vrm" }');
+  assert.equal(modelFile(root).load(MODEL_MODULE), 'export { default } from "/assets/local/mine.vrm?url";');
+});
+
 test('the app gets no model when none is chosen yet', t => {
   assert.equal(load(t, null), 'export default null;');
 });

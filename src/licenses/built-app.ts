@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CREDITS, listFiles, MANIFEST, NOTICE, sha256 } from './build.ts';
-import type { Json } from './manifest.ts';
+import { CREDITS, listFiles, MANIFEST, NOTICE, readRecords, sha256 } from './build.ts';
+import { asObject } from './manifest.ts';
 
 const NOTICES = [NOTICE, CREDITS].map(name => `licenses/${name}`);
 
@@ -14,8 +14,7 @@ export interface Output { type: 'chunk' | 'asset'; originalFileNames?: string[] 
  * 없으면 assets/ 밖에 두고 화면 코드에서 불러온 에셋이 라이선스 확인 없이 앱에 들어간다.
  */
 export function checkBuiltApp(root: string, bundle: Record<string, Output>): string[] {
-  const assets: Json[] = JSON.parse(readFileSync(join(root, 'assets', MANIFEST), 'utf8'));
-  const recorded = new Set(assets.map(asset => asset.sha256));
+  const recorded = new Set(readRecords(join(root, 'assets')).assets.map(asset => asObject(asset).sha256));
   return listFiles(join(root, 'dist'))
     .filter(file => !NOTICES.includes(file) && !isMadeCode(file, bundle[file]))
     .filter(file => !recorded.has(sha256(readFileSync(join(root, 'dist', file)))))

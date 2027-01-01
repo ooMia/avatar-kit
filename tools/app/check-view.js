@@ -25,7 +25,7 @@ before(async () => {
   const { CHROME_PATH } = process.env;
   browser = await chromium.launch({
     ...(CHROME_PATH ? { executablePath: CHROME_PATH } : { channel: 'chrome' }),
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'], // GPU가 없는 CI와 같은 방법으로 그린다.
+    args: ['--autoplay-policy=no-user-gesture-required', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'], // GPU가 없는 CI와 같은 방법으로 그린다.
   });
 });
 after(() => browser?.close());
@@ -46,7 +46,7 @@ function recordOf(bytes) {
 }
 
 /** 모델 하나를 설정에 적은 앱을 만들고, 만든 앱을 브라우저에서 연다. probe면 화면 대신 시험용 페이지를 넣는다. */
-async function openApp(t, bytes, { probe }) {
+async function openApp(t, bytes, { probe, before }) {
   const root = copyApp(t);
   if (bytes) {
     writeFileSync(join(root, 'assets/model.vrm'), bytes);
@@ -64,6 +64,7 @@ async function openApp(t, bytes, { probe }) {
   t.after(() => stop(server));
   const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
   t.after(() => page.close());
+  if (before) await page.addInitScript(before);
   await page.goto(await findAddress(server));
   return page;
 }
@@ -261,4 +262,123 @@ test('a model that cannot speak is not shown and the reason is', async t => {
 test('the app says so when no model is chosen', async t => {
   const page = await openApp(t, null, { probe: false });
   assert.match(await finalStatus(page), /avatar\.config\.json/);
+});
+
+const RATE = 24_000;
+/** [초, 크기]를 이어 붙인 200Hz 소리를 WAV 파일로 만든다. 크기 0은 조용한 구간이다. */
+function wav(...parts) {
+  const samples = parts.flatMap(([sec, size]) => Array.from({ length: sec * RATE }, (_, i) => Math.round(size * 32767 * Math.sin(2 * Math.PI * 200 * i / RATE))));
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + samples.length * 2, 4); head.write('WAVEfmt ', 8);
+  head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(RATE, 24);
+  head.writeUInt32LE(RATE * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(samples.length * 2, 40);
+  return { name: 'voice.wav', mimeType: 'audio/wav', buffer: Buffer.concat([head, Buffer.from(Int16Array.from(samples).buffer)]) };
+}
+
+/** 앱이 시작한 소리를 적어 두고, 화면 한 장마다 처음 화면과 달라진 픽셀 수를 소리의 시각과 함께 적는다. */
+function watch() {
+  window.sounds = [];
+  window.frames = [];
+  const { start } = AudioBufferSourceNode.prototype;
+  AudioBufferSourceNode.prototype.start = function (...args) {
+    const sound = { startedAt: this.context.currentTime, context: this.context, ended: false };
+    this.addEventListener('ended', () => { sound.ended = true; });
+    window.sounds.push(sound);
+    return start.apply(this, args);
+  };
+  window.beginWatch = () => {
+    const canvas = document.querySelector('canvas');
+    const copy = new OffscreenCanvas(canvas.width, canvas.height).getContext('2d', { willReadFrequently: true });
+    const read = () => { copy.drawImage(canvas, 0, 0); return copy.getImageData(0, 0, canvas.width, canvas.height).data; };
+    return new Promise(ready => {
+      let still;
+      requestAnimationFrame(function next() {
+        requestAnimationFrame(next);
+        const now = read();
+        if (!still) { still = now; ready(); return; }
+        let changed = 0;
+        for (let i = 0; i < now.length; i += 4) if (Math.abs(now[i] - still[i]) > 12) changed++;
+        const sound = window.sounds.at(-1);
+        window.frames.push({ changed, sound: window.sounds.length, sec: sound ? sound.context.currentTime - sound.startedAt : -1 });
+      });
+    });
+  };
+}
+
+/** 모델이 뜬 앱을 열고 화면을 지켜보기 시작한다. */
+async function openTalker(t) {
+  const page = await openApp(t, makeModel(), { probe: false, before: watch });
+  assert.equal(await finalStatus(page), '');
+  await page.evaluate(() => window.beginWatch());
+  return page;
+}
+async function speak(page, file) {
+  await page.setInputFiles('[name=voice]', file);
+  await page.click('[name=play]');
+}
+const waitForSound = (page, count, sec) => page.waitForFunction(([count, sec]) => {
+  const sound = window.sounds[count - 1];
+  return sound && sound.context.currentTime - sound.startedAt > sec;
+}, [count, sec], { timeout: 10_000 }).then(() => true, () => false);
+
+test('the mouth moves while a WAV is heard and is back within 0.2 seconds', async t => {
+  const page = await openTalker(t);
+  await speak(page, wav([0.5, 0], [0.8, 0.5], [0.6, 0], [0.5, 0.5]));
+  assert.equal(await waitForSound(page, 1, 3), true, '소리가 재생되지 않음');
+  const frames = await page.evaluate(() => window.frames);
+  const between = (from, to) => frames.filter(({ sec }) => sec > from && sec < to).map(({ changed }) => changed);
+  const [before, during, pause, again, after] = [between(0, 0.35), between(0.75, 1.25), between(1.5, 1.8), between(2.15, 2.35), between(2.6, 3)];
+  for (const part of [before, during, pause, again, after]) assert.equal(part.length > 2, true, '화면이 너무 드물게 그려짐');
+  for (const part of [during, again]) assert.equal(part.every(changed => changed > 0), true, `소리가 나는데 입이 닫힘: ${part}`);
+  for (const part of [before, pause, after]) assert.equal(part.every(changed => changed === 0), true, `조용한데 입이 벌어짐: ${part}`);
+});
+
+test('stopping silences the voice and closes the mouth', async t => {
+  const page = await openTalker(t);
+  await speak(page, wav([5, 0.5]));
+  assert.equal(await waitForSound(page, 1, 0.4), true, '소리가 재생되지 않음');
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed > 0), true);
+  await page.click('[name=stop]');
+  await page.waitForTimeout(200);
+  const { frames, sounds } = await page.evaluate(() => ({ frames: window.frames.slice(-3), sounds: window.sounds.map(({ ended }) => ended) }));
+  assert.deepEqual(frames.map(({ changed }) => changed), [0, 0, 0]);
+  assert.deepEqual(sounds, [true]);
+});
+
+test('a new voice leaves nothing of the previous one', async t => {
+  const page = await openTalker(t);
+  await speak(page, wav([5, 0.5]));
+  assert.equal(await waitForSound(page, 1, 0.4), true, '소리가 재생되지 않음');
+  await speak(page, wav([1, 0]));
+  assert.equal(await waitForSound(page, 2, 0.5), true, '두 번째 소리가 재생되지 않음');
+  const { frames, sounds } = await page.evaluate(() => ({ frames: window.frames.filter(({ sound, sec }) => sound === 2 && sec > 0.05), sounds: window.sounds.map(({ ended }) => ended) }));
+  assert.equal(frames.every(({ changed }) => changed === 0), true);
+  assert.deepEqual(sounds, [true, false]);
+
+  // 재생을 연달아 누르면 앞 파일을 읽는 동안 다음 재생이 시작된다. 늦게 읽힌 앞 소리가 겹치면 안 된다.
+  await page.evaluate(() => { for (let n = 0; n < 5; n++) document.querySelector('[name=play]').click(); });
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => window.sounds.filter(({ ended }) => !ended).length), 1);
+});
+
+test('a file that is not sound is explained on the screen', async t => {
+  const page = await openTalker(t);
+  await speak(page, { name: 'voice.wav', mimeType: 'audio/wav', buffer: Buffer.from('not sound') });
+  await page.waitForFunction(() => document.querySelector('[role=status]').textContent !== '', null, { timeout: 5_000 }).catch(() => {});
+  assert.match(await page.locator('[role=status]').textContent(), /재생할 수 없습니다/);
+});
+
+test('the sliders and the emotion menu move the avatar', async t => {
+  const page = await openTalker(t);
+  /** 화면이 처음과 달라지거나(true) 처음으로 돌아올 때까지(false) 기다린다. */
+  const waitForChange = wanted => page.waitForFunction(wanted => window.frames.at(-1).changed > 0 === wanted, wanted, { timeout: 5_000 }).then(() => true, () => false);
+  await page.evaluate(() => { document.querySelector('details').open = true; });
+  for (const name of ['pitch', 'yaw', 'roll', 'x', 'z']) {
+    await page.locator(`[name=${name}]`).evaluate(input => { input.value = input.max; });
+    assert.equal(await waitForChange(true), true, name);
+    await page.click('[type=reset]');
+    assert.equal(await waitForChange(false), true, `${name}: 처음으로 돌아오지 않음`);
+  }
+  await page.selectOption('[name=emotion]', 'happy');
+  assert.equal(await waitForChange(true), true, 'happy');
 });

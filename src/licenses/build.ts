@@ -8,6 +8,11 @@ import { collectCredits, creditsJson, noticeText } from './notice.ts';
 import { checkVrm } from './vrm.ts';
 
 export const MANIFEST = 'licenses.manifest.json';
+/** 저장소에 올리지 않고 이 컴퓨터에만 두는 폴더. 여기 든 에셋은 폴더 안의 매니페스트에 적는다. */
+const LOCAL = 'local';
+const MANIFESTS = [MANIFEST, `${LOCAL}/${MANIFEST}`];
+/** 이 컴퓨터에서만 쓸 모델을 적는 설정. 에셋이 아니므로 기록이 없어도 된다. */
+export const LOCAL_CONFIG = `${LOCAL}/avatar.config.json`;
 export const NOTICE = 'NOTICE.txt';
 export const CREDITS = 'credits.json';
 
@@ -21,8 +26,8 @@ export function buildNotices(root: string): string[] {
   for (const name of [NOTICE, CREDITS]) rmSync(join(outputDir, name), { force: true });
 
   const assetsDir = join(root, 'assets');
-  const assets: unknown = JSON.parse(readFileSync(join(assetsDir, MANIFEST), 'utf8'));
-  if (!Array.isArray(assets)) return [`${MANIFEST}이 에셋 목록([])이 아님`];
+  const { assets, problems: unreadable } = readRecords(assetsDir);
+  if (unreadable.length) return unreadable;
 
   const items = assets.map(asObject);
   const problems = [...assets.flatMap(checkAsset), ...checkRepeats(items), ...checkFiles(assetsDir, items), ...checkPublic(join(root, 'public'))];
@@ -33,6 +38,19 @@ export function buildNotices(root: string): string[] {
   writeFileSync(join(outputDir, NOTICE), noticeText(credits));
   writeFileSync(join(outputDir, CREDITS), creditsJson(credits));
   return [];
+}
+
+/**
+ * 저장소의 매니페스트와 이 컴퓨터에만 있는 매니페스트를 하나의 목록으로 읽는다. 뒤의 것은 없어도 된다.
+ * 없으면 저장소에 올리지 않은 모델은 기록할 곳이 없어 항상 거절된다.
+ */
+export function readRecords(assetsDir: string): { assets: unknown[]; problems: string[] } {
+  const lists = MANIFESTS.filter(name => name === MANIFEST || existsSync(join(assetsDir, name)))
+    .map(name => ({ name, list: JSON.parse(readFileSync(join(assetsDir, name), 'utf8')) as unknown }));
+  return {
+    assets: lists.flatMap(({ list }) => list),
+    problems: lists.filter(({ list }) => !Array.isArray(list)).map(({ name }) => `${name}이 에셋 목록([])이 아님`),
+  };
 }
 
 /** 같은 파일이나 같은 이름이 두 번 적혔는지 본다. 없으면 고지가 두 번 나오고, 서로 다르게 적힌 기록 중 무엇이 맞는지 알 수 없다. */
@@ -46,7 +64,7 @@ function checkRepeats(assets: Json[]): string[] {
 
 /** 폴더의 파일과 목록을 서로 맞춰 본다. 없으면 목록에 적지 않고 넣은 파일을 아무도 알아채지 못한다. */
 function checkFiles(assetsDir: string, assets: Json[]): string[] {
-  const files = listFiles(assetsDir).filter(file => file !== MANIFEST);
+  const files = listFiles(assetsDir).filter(file => ![...MANIFESTS, LOCAL_CONFIG].includes(file));
   const listed = new Set(assets.map(asset => asset.file));
   return [
     ...assets.flatMap(asset => (files.includes(asset.file as string)
