@@ -21,3 +21,6 @@ jobs:
       - run: node --run check:app
       # 실행 환경에 이미 설치된 Chrome으로 모델을 그려 본다. 브라우저를 따로 내려받지 않는다.
       - run: node --run check:view
+      # GPL인 Blender 코드가 소스, 의존성, 만든 앱에 없는지 실제 빌드 결과로 확인한다.
+      - run: node --run build
+      - run: node --run boundary

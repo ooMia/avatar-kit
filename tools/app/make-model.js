@@ -35,9 +35,9 @@ const MOUTH_SHAPES = {
 
 /**
  * 모델 파일의 내용(GLB)을 만든다.
- * leaveOut은 뺄 뼈나 표정의 이름, overrideMouth는 표정마다 적을 입 가림 설정이다.
+ * leaveOut은 뺄 뼈나 표정의 이름, overrideMouth는 표정마다 적을 입 가림 설정이다. meta는 바꿀 이용 조건이다.
  */
-export function makeModel({ leaveOut = [], overrideMouth = {} } = {}) {
+export function makeModel({ leaveOut = [], overrideMouth = {}, meta = {} } = {}) {
   const chunks = [], accessors = [], bufferViews = [], nodes = [], meshes = [];
   const addData = (array, type, extra) => {
     const bytes = Buffer.from(array.buffer);
@@ -104,6 +104,7 @@ export function makeModel({ leaveOut = [], overrideMouth = {} } = {}) {
           name: 'Test Box', authors: ['avatar-kit'], licenseUrl: 'https://vrm.dev/licenses/1.0/',
           avatarPermission: 'everyone', commercialUsage: 'corporation', creditNotation: 'unnecessary',
           allowRedistribution: true, modification: 'allowModificationRedistribution',
+          ...meta,
         },
         humanoid: { humanBones: Object.fromEntries(used.map(name => [name, { node: boneNode[name] }])) },
         expressions: { preset },

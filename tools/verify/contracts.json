@@ -677,5 +677,131 @@
     "file": "src/audio/speech.ts",
     "find": "current = undefined;\n      clear();\n      status(typeof",
     "replace": "clear();\n      status(typeof"
+  },
+  {
+    "id": "S5-3a",
+    "rule": "앱 소스와 만든 앱에 Blender 참조가 있으면 거절한다",
+    "file": "tools/boundary/check.js",
+    "find": "TEXT.has(type) && FORBIDDEN.test(readFileSync(path, 'utf8'))",
+    "replace": "false"
+  },
+  {
+    "id": "S5-3b",
+    "rule": "앱 의존성에 Blender용 패키지가 있으면 거절한다",
+    "file": "tools/boundary/check.js",
+    "find": ".filter(([, lines]) => lines.some(line => FORBIDDEN.test(line)))",
+    "replace": ".filter(() => false)"
+  },
+  {
+    "id": "S5-3c",
+    "rule": "만든 앱에 Blender 스크립트나 작업 파일이 있으면 거절한다",
+    "file": "tools/boundary/check.js",
+    "find": "if (BLENDER_FILES.has(type)) return [name + ': Blender file'];",
+    "replace": ""
+  },
+  {
+    "id": "S5-3d",
+    "rule": "만든 앱이 없으면 통과로 보지 않는다",
+    "file": "tools/boundary/check.js",
+    "find": "if (!files.length) return [folder + ': missing'];",
+    "replace": "if (!files.length) return [];"
+  },
+  {
+    "id": "S5-1a",
+    "rule": "가공을 허락하지 않은 입력은 승인하지 않는다",
+    "file": "tools/blender/qa.py",
+    "find": "record.get(\"modification\") == \"allow\"",
+    "replace": "True"
+  },
+  {
+    "id": "S5-1b",
+    "rule": "기록한 파일과 내용이 다른 입력은 승인하지 않는다",
+    "file": "tools/blender/qa.py",
+    "find": "record.get(\"sha256\") == digest",
+    "replace": "True"
+  },
+  {
+    "id": "S5-1c",
+    "rule": "상업 이용을 허락하지 않은 입력은 승인하지 않는다",
+    "file": "tools/blender/qa.py",
+    "find": "record.get(\"commercial_use\") == \"allow\"",
+    "replace": "True"
+  },
+  {
+    "id": "S5-2a",
+    "rule": "다섯 모음에 움직이는 모양이 없으면 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "if not preset.get(name, {}).get(\"morphTargetBinds\")",
+    "replace": "if name not in preset"
+  },
+  {
+    "id": "S5-2b",
+    "rule": "감정 표정이 입을 가리면 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "preset.get(name, {}).get(\"overrideMouth\", \"none\") != \"none\"",
+    "replace": "False"
+  },
+  {
+    "id": "S5-2c",
+    "rule": "이용 조건이 빠진 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "if all(meta.get(key) for key in (\"name\", \"authors\", \"licenseUrl\")) else",
+    "replace": "if True else"
+  },
+  {
+    "id": "S5-1d",
+    "rule": "기록에 있고 허락된 입력은 승인한다",
+    "file": "tools/blender/qa.py",
+    "find": "            return []",
+    "replace": "            pass"
+  },
+  {
+    "id": "S5-1e",
+    "rule": "이 컴퓨터에만 둔 기록도 승인 근거로 읽는다",
+    "file": "tools/blender/qa.py",
+    "find": ", \"local/licenses.manifest.json\"):",
+    "replace": ",):"
+  },
+  {
+    "id": "S5-1f",
+    "rule": "기록에 없는 입력에는 이유를 돌려준다",
+    "file": "tools/blender/qa.py",
+    "find": "return [f\"입력이",
+    "replace": "return []  # [f\"입력이"
+  },
+  {
+    "id": "S5-2d",
+    "rule": "모양과 표정, 이용 조건이 갖춰진 결과물은 통과한다",
+    "file": "tools/blender/qa.py",
+    "find": "if \"neutral\" not in preset:",
+    "replace": "if True:"
+  },
+  {
+    "id": "S5-2e",
+    "rule": "neutral 표정이 없으면 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "if \"neutral\" not in preset:",
+    "replace": "if False:"
+  },
+  {
+    "id": "S5-2f",
+    "rule": "VRM 1.0이 아닌 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "vrm.get(\"specVersion\") != \"1.0\"",
+    "replace": "False"
+  },
+  {
+    "id": "S5-2g",
+    "rule": "VRM으로 읽을 수 없는 파일을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "return [\"VRM 파일이 아님\"]",
+    "replace": "return []"
+  },
+  {
+    "id": "S5-3e",
+    "rule": "bpy가 다른 낱말의 일부인 것은 참조로 보지 않는다",
+    "file": "tools/boundary/check.js",
+    "find": "\\bbpy\\b",
+    "replace": "bpy"
   }
 ]
