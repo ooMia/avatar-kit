@@ -747,5 +747,61 @@
     "file": "tools/blender/qa.py",
     "find": "if all(meta.get(key) for key in (\"name\", \"authors\", \"licenseUrl\")) else",
     "replace": "if True else"
+  },
+  {
+    "id": "S5-1d",
+    "rule": "기록에 있고 허락된 입력은 승인한다",
+    "file": "tools/blender/qa.py",
+    "find": "            return []",
+    "replace": "            pass"
+  },
+  {
+    "id": "S5-1e",
+    "rule": "이 컴퓨터에만 둔 기록도 승인 근거로 읽는다",
+    "file": "tools/blender/qa.py",
+    "find": ", \"local/licenses.manifest.json\"):",
+    "replace": ",):"
+  },
+  {
+    "id": "S5-1f",
+    "rule": "기록에 없는 입력에는 이유를 돌려준다",
+    "file": "tools/blender/qa.py",
+    "find": "return [f\"입력이",
+    "replace": "return []  # [f\"입력이"
+  },
+  {
+    "id": "S5-2d",
+    "rule": "모양과 표정, 이용 조건이 갖춰진 결과물은 통과한다",
+    "file": "tools/blender/qa.py",
+    "find": "if \"neutral\" not in preset:",
+    "replace": "if True:"
+  },
+  {
+    "id": "S5-2e",
+    "rule": "neutral 표정이 없으면 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "if \"neutral\" not in preset:",
+    "replace": "if False:"
+  },
+  {
+    "id": "S5-2f",
+    "rule": "VRM 1.0이 아닌 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "vrm.get(\"specVersion\") != \"1.0\"",
+    "replace": "False"
+  },
+  {
+    "id": "S5-2g",
+    "rule": "VRM으로 읽을 수 없는 파일을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "return [\"VRM 파일이 아님\"]",
+    "replace": "return []"
+  },
+  {
+    "id": "S5-3e",
+    "rule": "bpy가 다른 낱말의 일부인 것은 참조로 보지 않는다",
+    "file": "tools/boundary/check.js",
+    "find": "\\bbpy\\b",
+    "replace": "bpy"
   }
 ]
