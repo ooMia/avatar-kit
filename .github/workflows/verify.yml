@@ -6,7 +6,7 @@ jobs:
   # 병합을 막는 검사. 모든 PR에서 돌아야 필수 검사로 지정했을 때 멈춰 있지 않는다.
   contracts:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15 # 바뀐 줄이 많으면 줄마다 전체 테스트를 다시 돌려 5분을 넘는다 (PR #26).
     steps:
       - uses: actions/checkout@v4
         with:
