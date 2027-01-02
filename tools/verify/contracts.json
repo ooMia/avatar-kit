@@ -705,5 +705,47 @@
     "file": "tools/boundary/check.js",
     "find": "if (!files.length) return [folder + ': missing'];",
     "replace": "if (!files.length) return [];"
+  },
+  {
+    "id": "S5-1a",
+    "rule": "가공을 허락하지 않은 입력은 승인하지 않는다",
+    "file": "tools/blender/qa.py",
+    "find": "record.get(\"modification\") == \"allow\"",
+    "replace": "True"
+  },
+  {
+    "id": "S5-1b",
+    "rule": "기록한 파일과 내용이 다른 입력은 승인하지 않는다",
+    "file": "tools/blender/qa.py",
+    "find": "record.get(\"sha256\") == digest",
+    "replace": "True"
+  },
+  {
+    "id": "S5-1c",
+    "rule": "상업 이용을 허락하지 않은 입력은 승인하지 않는다",
+    "file": "tools/blender/qa.py",
+    "find": "record.get(\"commercial_use\") == \"allow\"",
+    "replace": "True"
+  },
+  {
+    "id": "S5-2a",
+    "rule": "다섯 모음에 움직이는 모양이 없으면 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "if not preset.get(name, {}).get(\"morphTargetBinds\")",
+    "replace": "if name not in preset"
+  },
+  {
+    "id": "S5-2b",
+    "rule": "감정 표정이 입을 가리면 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "preset.get(name, {}).get(\"overrideMouth\", \"none\") != \"none\"",
+    "replace": "False"
+  },
+  {
+    "id": "S5-2c",
+    "rule": "이용 조건이 빠진 결과물을 거절한다",
+    "file": "tools/blender/qa.py",
+    "find": "if all(meta.get(key) for key in (\"name\", \"authors\", \"licenseUrl\")) else",
+    "replace": "if True else"
   }
 ]

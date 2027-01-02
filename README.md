@@ -127,6 +127,8 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | `node --run dev` | 개발 서버를 연다 |
 | `node --run build` | `dist/`에 앱을 만든다 |
 | `node --run serve` | 빌드한 앱과 인증이 필요한 발화 서버를 같은 로컬 주소에서 연다 |
+| `node --run boundary` | 만든 앱에 Blender 코드가 섞이지 않았는지 확인한다 |
+| `node --run check:blender` | 설치된 Blender로 [모델 변환](docs/s5.md)을 확인한다 |
 | `node --run check:app` | 진짜 Vite로 아래 규칙이 지켜지는지 확인한다 |
 | `node --run check:view` | 진짜 Chrome에서 모델이 신호대로 움직이는지 확인한다 |
 

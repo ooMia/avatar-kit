@@ -161,6 +161,23 @@ for (const [name, read] of models) {
       for (const vowel of VOWELS) await assertMoves(vowel, { vowels: { [vowel]: 1 } });
     });
 
+    // CAPTURE_DIR을 주면 그린 화면을 PNG로 남긴다. 사람이 결과물의 모양을 확인할 때 쓴다.
+    if (process.env.CAPTURE_DIR) {
+      await t.test(`${name}: saves what was drawn`, async () => {
+        mkdirSync(process.env.CAPTURE_DIR, { recursive: true });
+        for (const shot of ['rest', ...VOWELS]) {
+          const url = await page.evaluate(vowel => {
+            const pixels = window.shot(vowel === 'rest' ? {} : { vowels: { [vowel]: 1 } });
+            const side = Math.sqrt(pixels.length / 4); // 화면은 정사각형이다.
+            const canvas = Object.assign(document.createElement('canvas'), { width: side, height: side });
+            canvas.getContext('2d').putImageData(new ImageData(pixels, side), 0, 0);
+            return canvas.toDataURL('image/png');
+          }, shot);
+          writeFileSync(join(process.env.CAPTURE_DIR, `${basename(name, '.vrm')}-${shot}.png`), Buffer.from(url.split(',')[1], 'base64'));
+        }
+      });
+    }
+
     await t.test(`${name}: speaking still shows while smiling`, async () => {
       const count = await page.evaluate(() => {
         const happy = window.shot({ emotion: { happy: 1 } });
