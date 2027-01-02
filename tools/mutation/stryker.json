@@ -4,7 +4,7 @@
   "tap": { "testFiles": ["test/**/*.test.js"] },
   "coverageAnalysis": "perTest",
   "mutate": ["src/**/*.ts"],
-  "ignorePatterns": ["tools"],
+  "ignorePatterns": ["tools/mutation", "tools/verify"],
   "logLevel": "warn",
   "reporters": ["clear-text"],
   "clearTextReporter": { "allowColor": false, "logTests": false, "allowEmojis": false },

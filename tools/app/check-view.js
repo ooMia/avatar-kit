@@ -5,13 +5,15 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { readGltf } from '../../src/licenses/glb.ts';
 import { copyApp, findAddress, stop, VITE } from './app-copy.js';
 import { makeModel } from './make-model.js';
+import { serveApp } from './serve.js';
 
 const VOWELS = ['aa', 'ih', 'ou', 'ee', 'oh'];
 const models = [
@@ -46,8 +48,8 @@ function recordOf(bytes) {
   };
 }
 
-/** 모델 하나를 설정에 적은 앱을 만들고, 만든 앱을 브라우저에서 연다. probe면 화면 대신 시험용 페이지를 넣는다. */
-async function openApp(t, bytes, { probe, before }) {
+/** 시험용 앱 한 개만 빌드한다. 로컬 모델과 비밀값이 시험 자료에 섞이지 않게 한다. */
+function buildApp(t, bytes, probe, env = process.env) {
   const root = copyApp(t);
   if (bytes) {
     writeFileSync(join(root, 'assets/model.vrm'), bytes);
@@ -58,11 +60,21 @@ async function openApp(t, bytes, { probe, before }) {
     writeFileSync(join(root, 'index.html'), '<script type="module" src="/src/probe.js"></script>');
     writeFileSync(join(root, 'src/probe.js'), PROBE);
   }
-  const built = spawnSync(process.execPath, [VITE, 'build'], { cwd: root, encoding: 'utf8' });
+  const built = spawnSync(process.execPath, [VITE, 'build'], { cwd: root, env, encoding: 'utf8' });
+  if (env !== process.env) {
+    const log = built.stdout + built.stderr;
+    assert.equal(log.includes(env.TTS_CONTROLLER_TOKEN) || log.includes(env.AVATAR_BFF_PASSWORD), false);
+  }
   assert.equal(built.status, 0, built.stdout + built.stderr);
+  return root;
+}
 
-  const server = spawn(process.execPath, [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
-  t.after(() => stop(server));
+/** Windows에서도 임시 폴더를 지우기 전에 그 폴더에서 실행 중인 서버를 먼저 닫는다. */
+async function openApp(t, bytes, { probe, before }) {
+  let server;
+  t.after(() => server && stop(server));
+  const root = buildApp(t, bytes, probe);
+  server = spawn(process.execPath, [VITE, 'preview', '--host', '127.0.0.1', '--port', '0'], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
   const page = await browser.newPage({ viewport: { width: 640, height: 640 } });
   t.after(() => page.close());
   if (before) await page.addInitScript(before);
@@ -365,7 +377,8 @@ test('a new voice leaves nothing of the previous one', async t => {
 test('a file that is not sound is explained on the screen', async t => {
   const page = await openTalker(t);
   await speak(page, { name: 'voice.wav', mimeType: 'audio/wav', buffer: Buffer.from('not sound') });
-  await page.waitForFunction(() => document.querySelector('[role=status]').textContent !== '', null, { timeout: 5_000 }).catch(() => {});
+  // "읽는 중"은 중간 상태다. 최종 설명이 나올 때까지 기다린다.
+  await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('재생할 수 없습니다'), null, { timeout: 5_000 }).catch(() => {});
   assert.match(await page.locator('[role=status]').textContent(), /재생할 수 없습니다/);
 });
 
@@ -383,3 +396,119 @@ test('the sliders and the emotion menu move the avatar', async t => {
   await page.selectOption('[name=emotion]', 'happy');
   assert.equal(await waitForChange(true), true, 'happy');
 });
+
+/** 인증은 브라우저가 맡는다. 서버 자격 증명은 번들, 브라우저 요청, 빌드 로그에 하나도 나오면 안 된다. */
+async function openSpeech(t, backend) {
+  const password = randomBytes(24).toString('hex');
+  const token = randomBytes(24).toString('hex');
+  const env = { AVATAR_BFF_PASSWORD: password, TTS_CONTROLLER_TOKEN: token, TTS_BACKEND: backend };
+  if (backend === 'windows_ko') env.TTS_COMMERCIAL_ONLY = 'false';
+  const root = buildApp(t, makeModel(), false, { ...process.env, ...env });
+  const dist = join(root, 'dist');
+  for (const file of readdirSync(dist, { recursive: true }).filter(name => /\.(js|html|css)$/.test(name))) {
+    const js = readFileSync(join(dist, file), 'utf8');
+    assert.equal([token, password, 'TTS_CONTROLLER_TOKEN', '127.0.0.1:9880', '/v1/synthesize'].some(value => js.includes(value)), false);
+  }
+  const server = serveApp(dist, env);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  assert.equal((await fetch(origin)).status, 401);
+  const page = await browser.newPage({ viewport: { width: 1040, height: 720 }, httpCredentials: { username: 'avatar', password, origin } });
+  t.after(() => page.close());
+  const requests = [], errors = [];
+  page.on('request', req => {
+    const url = new URL(req.url());
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return;
+    requests.push({ local: url.origin === origin, leaked: JSON.stringify([req.url(), req.headers(), req.postData()]).includes(token),
+      post: req.method() === 'POST', speech: url.pathname === '/api/speech' && !url.search });
+  });
+  page.on('pageerror', () => errors.push('runtime'));
+  page.on('console', msg => {
+    if (msg.type() === 'error') errors.push(msg.location().url.endsWith('/favicon.ico') ? 'favicon' : 'console');
+  });
+  await page.addInitScript(watch);
+  assert.equal((await page.goto(origin)).status(), 200);
+  assert.equal(await finalStatus(page), '');
+  await page.evaluate(() => window.beginWatch());
+  await page.fill('textarea', '안녕하세요. 아바타의 목소리를 확인합니다.');
+  return { page, requests, errors };
+}
+
+/** 요청을 보낸 시각과 실제 0이 아닌 PCM 출력, 입 움직임, 취소 후 복귀를 각각 확인한다. */
+async function measureSpeech(t, backend) {
+  const { page, requests, errors } = await openSpeech(t, backend);
+  const number = Number(process.env.S4_SAMPLES ?? 1);
+  assert.equal(Number.isSafeInteger(number) && number >= 1 && number <= 10, true);
+  const capture = async name => {
+    if (!process.env.S4_CAPTURE) return;
+    mkdirSync('reports/s4', { recursive: true });
+    await page.screenshot({ path: 'reports/s4/' + backend + '-' + name + '.png' });
+  };
+  const row = () => page.locator('tbody tr').first().locator('td').allTextContents();
+  for (let i = 1; i <= number; i++) {
+    await page.click('[name=speak]');
+    await page.waitForFunction(n => window.sounds.length === n && window.frames.at(-1).changed > 0 &&
+      document.querySelector('tbody tr')?.cells[3].textContent !== '—', i);
+    assert.equal((await row())[0], String(i));
+    assert.equal((await row())[1], backend === 'fixture' ? '시험음' : 'Windows 개발용');
+    if (i === 1) await capture('playing');
+    await page.click('[name=stop]');
+    await page.waitForFunction(() => document.querySelector('tbody tr').cells[4].textContent !== '—' && window.sounds.at(-1).ended);
+    await page.waitForTimeout(200);
+    const values = await row();
+    t.diagnostic(backend + ' | id, source, TTFB, first, cancel (ms) | ' + values.join(' '));
+    assert.equal(values.slice(2).every(v => Number.isFinite(Number(v)) && Number(v) >= 0), true);
+    assert.equal(Number(values[3]) >= Number(values[2]), true);
+    assert.equal(await page.evaluate(() => window.frames.at(-1).changed), 0);
+    if (i === 1) await capture('cancelled');
+  }
+  // 중간에 끊지 않은 한 문장도 실제로 끝까지 재생하고 입이 처음 화면으로 돌아오는지 본다.
+  await page.click('[name=speak]');
+  await page.waitForFunction(n => window.sounds.length === n && window.frames.at(-1).changed > 0, number + 1);
+  await page.waitForFunction(() => window.sounds.at(-1).ended);
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed), 0);
+  assert.equal((await row())[4], '—');
+  t.diagnostic(backend + ' | completed | ' + (await row()).join(' '));
+  assert.equal(requests.every(r => r.local && !r.leaked), true);
+  assert.equal(requests.filter(r => r.post).length, number + 1);
+  assert.equal(requests.filter(r => r.speech).length, number + 1);
+  assert.deepEqual(errors, []);
+}
+
+test('S4 same-origin fixture plays, moves pixels and cancels in Chrome', t => measureSpeech(t, 'fixture'));
+
+test('S4 a delayed decode cannot replay A over B and a 502 closes the rendered mouth', async t => {
+  const { page, requests } = await openSpeech(t, 'fixture');
+  // 실제 디코딩된 A를 붙들어 뒀다가 B가 재생되는 도중에 돌려준다.
+  await page.evaluate(() => {
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (audio) {
+      AudioContext.prototype.decodeAudioData = decode;
+      const buffer = await decode.call(this, audio);
+      return new Promise(resolve => { window.releaseA = () => resolve(buffer); });
+    };
+  });
+  await page.click('[name=speak]');
+  await page.waitForFunction(() => !!window.releaseA);
+  await page.click('[name=stop]');
+  await page.click('[name=speak]');
+  await page.waitForFunction(() => window.sounds.length === 1 && window.frames.at(-1).changed > 0);
+  await page.evaluate(() => window.releaseA());
+  await page.waitForTimeout(100);
+  assert.deepEqual(await page.evaluate(() => window.sounds.map(s => s.ended)), [false]);
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed > 0), true);
+  await page.route('**/api/speech', route => route.fulfill({ status: 502, body: 'PRIVATE' }));
+  await page.click('[name=speak]');
+  await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('502'));
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed), 0);
+  assert.deepEqual(await page.evaluate(() => window.sounds.map(s => s.ended)), [true]);
+  assert.doesNotMatch(await page.locator('[role=status]').textContent(), /PRIVATE/);
+  assert.equal(requests.filter(r => r.post).length, 3);
+});
+if (process.env.S4_WINDOWS_VOICE === '1') {
+  test('S4 temporary Windows Korean voice plays and cancels in Chrome', t => measureSpeech(t, 'windows_ko'));
+}

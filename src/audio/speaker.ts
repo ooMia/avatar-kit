@@ -1,49 +1,64 @@
-import { mouthAt, mouthCurve } from './mouth-curve.ts';
+import meterCode from './output-meter.js?raw';
+import type { Observe } from './speech.ts';
 
-interface Voice { source: AudioBufferSourceNode; startedAt: number; curve: Float32Array }
-
-/**
- * 음성을 재생하고, 지금 들리는 소리에 맞춰 입을 얼마나 벌릴지 알려 준다. 한 번에 한 음성만 재생한다.
- * 없으면 소리와 입이 서로 다른 시계를 써서 점점 어긋난다.
- */
-export function createSpeaker() {
-  let context: AudioContext | undefined;
-  let voice: Voice | undefined;
-  let turn = 0; // 재생하거나 멈출 때마다 커진다. 늦게 준비된 옛 음성을 알아보는 번호다
-
-  /** 소리와 입을 바로 멈춘다. 아직 준비 중인 음성도 나중에 재생되지 않는다. */
-  function stop(): void {
-    turn++;
-    voice?.source.stop();
-    voice = undefined;
+/** 출력 장치가 해당 샘플까지 도달한 뒤에만 성능 시계로 환산한다. 출력 시계를 못 읽으면 추측하지 않는다. */
+async function outputTime(context: AudioContext, frame: number | null): Promise<number | null> {
+  if (frame === null || !context.getOutputTimestamp) return null;
+  const second = frame / context.sampleRate;
+  const deadline = performance.now() + 2000;
+  while (performance.now() < deadline) {
+    const { contextTime, performanceTime } = context.getOutputTimestamp();
+    if (performanceTime && contextTime !== undefined && contextTime >= second) {
+      return performanceTime - (contextTime - second) * 1000;
+    }
+    await new Promise(resolve => setTimeout(resolve, 10));
   }
+  return null;
+}
 
+/** 실제 출력을 관찰하는 모듈을 한 번만 올린다. 발화마다 새로 불러오면 재생이 늦어진다. */
+async function installMeter(context: AudioContext) {
+  const url = URL.createObjectURL(new Blob([meterCode], { type: 'text/javascript' }));
+  try {
+    await context.audioWorklet.addModule(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** 소스마다 다른 측정기를 쓴다. 취소 직후 다음 음성이 나와도 앞 음성의 끝에 섞이지 않는다. */
+function start(context: AudioContext, buffer: AudioBuffer, observe: Observe) {
+  const source = new AudioBufferSourceNode(context, { buffer });
+  const meter = new AudioWorkletNode(context, 'output-meter', { outputChannelCount: [buffer.numberOfChannels] });
+  source.connect(meter).connect(context.destination);
+  source.onended = () => meter.port.postMessage('ended');
+  let ordered = Promise.resolve();
+  meter.port.onmessage = ({ data: { edge, frame } }) => {
+    if (edge === 'last') {
+      meter.port.close();
+      meter.disconnect();
+    }
+    ordered = ordered.then(async () => observe(edge, await outputTime(context, frame)));
+  };
+  const started = context.currentTime;
+  source.start();
   return {
-    stop,
-    /** 음성 파일을 처음부터 재생한다. 읽을 수 없는 파일이면 오류를 던진다. 사용자가 누른 뒤에 불러야 브라우저가 소리를 허락한다. */
-    async play(file: ArrayBuffer): Promise<void> {
-      stop();
-      const mine = turn;
-      context ??= new AudioContext();
-      const [buffer] = await Promise.all([context.decodeAudioData(file), context.resume()]);
-      if (mine !== turn) return; // 준비하는 동안 다른 음성을 재생했거나 멈췄다
-
-      const source = new AudioBufferSourceNode(context, { buffer });
-      source.connect(context.destination);
-      const curve = mouthCurve(mixDown(buffer), buffer.sampleRate); // 시간이 걸리므로 재생하기 전에 끝낸다
-      source.start();
-      voice = { source, startedAt: context.currentTime, curve };
-    },
-    /** 지금 귀에 들리는 순간의 입 모양(0~1). 재생이 잠시 멈춰 있으면 닫힌 입이다. */
-    mouth(): number {
-      if (!voice || context?.state !== 'running') return 0;
-      return mouthAt(voice.curve, context.currentTime - context.outputLatency - voice.startedAt);
-    },
+    stop: () => source.stop(),
+    elapsed: () => context.state === 'running' ? context.currentTime - context.outputLatency - started : 0,
   };
 }
 
-/** 여러 채널을 하나로 섞는다. 없으면 오른쪽에만 소리가 있는 파일에서 입이 움직이지 않는다. */
-function mixDown(buffer: AudioBuffer): Float32Array {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
-  return channels[0].map((_, i) => channels.reduce((sum, channel) => sum + channel[i], 0) / channels.length);
+/** 클릭하는 순간 오디오를 허용받는다. 합성 응답을 기다렸다가 열면 브라우저가 재생을 막을 수 있다. */
+export function createSpeaker() {
+  let context: AudioContext;
+  let ready: Promise<void> | undefined;
+  return {
+    async resume() {
+      context ??= new AudioContext();
+      ready ??= installMeter(context);
+      await Promise.all([context.resume(), ready]);
+    },
+    decode: (audio: ArrayBuffer) => context.decodeAudioData(audio),
+    start: (buffer: AudioBuffer, observe: Observe) => start(context, buffer, observe),
+  };
 }

@@ -57,6 +57,10 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 
 ### 음성에 맞춰 입 움직이기
 
+문장을 입력해 재생하려면 [S4 발화 서버 사용법](docs/s4.md)을 따라 빌드 후 `node --run serve`로 연다.
+기본값은 2초 시험음이다. 설치된 Windows 한국어 음성은 개발 전용으로 선택할 수 있다.
+화면의 **멈추기**는 파일을 읽거나 합성을 기다리는 도중에도 이전 발화를 취소한다.
+
 화면에서 음성 파일을 고르고 "재생"을 누른다. `src/audio/mouth-curve.ts`가 재생 전에 음성 전체의 소리 크기를 재서 0.01초마다 입을 얼마나 벌릴지 정하고, `speaker.ts`가 재생하면서 지금 시각의 값을 찾아 준다.
 
 - 지금은 소리 크기로 `aa`(아) 하나만 움직인다. 모음을 구별하지 않는다.
@@ -122,6 +126,7 @@ Node.js 24에서 설치 없이 `node --test`로 Mock T1–T6와 라이선스 검
 | `pnpm install --frozen-lockfile` | 락파일에 적힌 버전 그대로 설치한다 |
 | `node --run dev` | 개발 서버를 연다 |
 | `node --run build` | `dist/`에 앱을 만든다 |
+| `node --run serve` | 빌드한 앱과 인증이 필요한 발화 서버를 같은 로컬 주소에서 연다 |
 | `node --run check:app` | 진짜 Vite로 아래 규칙이 지켜지는지 확인한다 |
 | `node --run check:view` | 진짜 Chrome에서 모델이 신호대로 움직이는지 확인한다 |
 

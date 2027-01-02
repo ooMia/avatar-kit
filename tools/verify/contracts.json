@@ -530,5 +530,152 @@
     "file": "src/licenses/manifest.ts",
     "find": "if (!page.startsWith(address)) return false;",
     "replace": ""
+  },
+  {
+    "id": "S4-1a",
+    "rule": "인증값이 없거나 틀리면 401로 거절한다",
+    "file": "src/tts/bff.ts",
+    "find": "provided.length !== expected.length || !timingSafeEqual(provided, expected)",
+    "replace": "false"
+  },
+  {
+    "id": "S4-1b",
+    "rule": "발화 요청은 같은 로컬 출처가 명시되어야 한다",
+    "file": "src/tts/bff.ts",
+    "find": "origin !== 'http://' + host",
+    "replace": "false"
+  },
+  {
+    "id": "S4-1c",
+    "rule": "브라우저는 발화 대본을 같은 출처의 발화 경로로 보내며 리다이렉트를 거부한다",
+    "file": "src/audio/speech.ts",
+    "find": "mode: 'same-origin', redirect: 'error'",
+    "replace": "mode: 'cors', redirect: 'follow'"
+  },
+  {
+    "id": "S4-1d",
+    "rule": "서버 허용 목록에 없는 엔진에는 합성을 요청하지 않는다",
+    "file": "src/tts/backend.ts",
+    "find": "!allowed.includes(voiceId)",
+    "replace": "false"
+  },
+  {
+    "id": "S4-1e",
+    "rule": "컨트롤러 카탈로그에서 상업 이용 허락이 불분명한 엔진을 거절한다",
+    "file": "src/tts/backend.ts",
+    "find": "license?.commercial_use !== 'allow'",
+    "replace": "false"
+  },
+  {
+    "id": "S4-1f",
+    "rule": "요청과 다른 엔진이 만든 WAV를 전달하지 않는다",
+    "file": "src/tts/backend.ts",
+    "find": "response.headers.get('X-TTS-Engine') !== voiceId",
+    "replace": "false"
+  },
+  {
+    "id": "S4-1g",
+    "rule": "기본 설정에서 임시 한국어 음성은 거절한다",
+    "file": "src/tts/backend.ts",
+    "find": "env.TTS_COMMERCIAL_ONLY !== 'false'",
+    "replace": "false"
+  },
+  {
+    "id": "S4-2a",
+    "rule": "연결을 끊기 전에 이전 발화를 무효로 만들어 종료 통지가 현재 상태를 바꾸지 못한다",
+    "file": "src/audio/speech.ts",
+    "find": "current = undefined;\n    pending?.abort();",
+    "replace": "pending?.abort();\n    current = undefined;"
+  },
+  {
+    "id": "S4-2b",
+    "rule": "취소하면 소스 정지 뒤 이전 입 벌림을 지운다",
+    "file": "src/audio/speech.ts",
+    "find": "voice?.source.stop();\n    clear();",
+    "replace": "voice?.source.stop();"
+  },
+  {
+    "id": "S4-2c",
+    "rule": "취소 후 도착한 응답은 디코딩에 넘기지 않는다",
+    "file": "src/audio/speech.ts",
+    "find": "if (current !== id) return;\n      const buffer = await output.decode(audio);",
+    "replace": "const buffer = await output.decode(audio);"
+  },
+  {
+    "id": "S4-2d",
+    "rule": "뒤늦게 디코딩이 끝난 발화는 재생하지 않는다",
+    "file": "src/audio/speech.ts",
+    "find": "if (current !== id) return;\n      const curve = mouthCurve",
+    "replace": "const curve = mouthCurve"
+  },
+  {
+    "id": "S4-2e",
+    "rule": "합성 실패를 화면에 전달할 상태 문구에 표시한다",
+    "file": "src/audio/speech.ts",
+    "find": "status(typeof input === 'string' ? failure(error) : '이 파일은 재생할 수 없습니다.');",
+    "replace": "status('');"
+  },
+  {
+    "id": "S4-3a",
+    "rule": "첫 WAV 바이트의 지연은 발화 요청 시각부터 잰다",
+    "file": "src/audio/speech.ts",
+    "find": "timing.ttfbMs = now() - started;",
+    "replace": "timing.ttfbMs = now();"
+  },
+  {
+    "id": "S4-3b",
+    "rule": "처음 소리가 난 출력 시각에서 발화 시작 시각을 뺀다",
+    "file": "src/audio/speech.ts",
+    "find": "at - started",
+    "replace": "at - started + 1"
+  },
+  {
+    "id": "S4-3c",
+    "rule": "마지막 출력은 해당 발화의 취소 시각과 비교한다",
+    "file": "src/audio/speech.ts",
+    "find": "at - cancelled",
+    "replace": "at - started"
+  },
+  {
+    "id": "S4-2f",
+    "rule": "브라우저가 진행 중인 요청을 끊으면 컨트롤러로 보낸 HTTP 요청도 중단한다",
+    "file": "src/tts/bff.ts",
+    "find": "if (!res.writableFinished) client.abort();",
+    "replace": ""
+  },
+  {
+    "id": "S4-3d",
+    "rule": "출력의 끝은 무음이 시작되기 전 마지막 0이 아닌 샘플의 프레임으로 기록한다",
+    "file": "src/audio/output-meter.js",
+    "find": "this.last = currentFrame + last;",
+    "replace": "this.last = currentFrame;"
+  },
+  {
+    "id": "S4-1h",
+    "rule": "운영 환경에서는 설정값과 관계없이 임시 한국어 음성을 거절한다",
+    "file": "src/tts/backend.ts",
+    "find": "env.NODE_ENV === 'production' || ",
+    "replace": ""
+  },
+  {
+    "id": "S4-1i",
+    "rule": "인증한 사용자에게도 빌드한 화면 파일만 내려보낸다",
+    "file": "tools/app/serve.js",
+    "find": "|| /^assets\\/[^/]+\\.(js|css|vrm|glb)$/i.test(name))",
+    "replace": "|| true)"
+  },
+  {
+    "id": "S4-2g",
+    "rule": "재생이 끝난 뒤 멈춰도 끝났다는 상태를 취소로 바꾸지 않는다",
+    "file": "src/audio/speech.ts",
+    "find": "current = undefined;\n        clear();",
+    "replace": "clear();"
+  },
+  {
+    "id": "S4-2h",
+    "rule": "발화가 실패한 뒤 멈춰도 오류 상태를 취소로 바꾸지 않는다",
+    "file": "src/audio/speech.ts",
+    "find": "current = undefined;\n      clear();\n      status(typeof",
+    "replace": "clear();\n      status(typeof"
   }
 ]

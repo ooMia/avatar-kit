@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "serve": "node tools/app/serve.js",
     "test": "node --test",
     "verify": "node --disable-warning=ExperimentalWarning tools/verify/verify.js",
     "licenses": "node src/licenses/cli.ts",
