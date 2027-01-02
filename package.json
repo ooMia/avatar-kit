@@ -12,6 +12,7 @@
     "test": "node --test",
     "verify": "node --disable-warning=ExperimentalWarning tools/verify/verify.js",
     "licenses": "node src/licenses/cli.ts",
+    "boundary": "node tools/boundary/check.js",
     "check:app": "node --test --test-timeout=60000 tools/app/check-gate.js",
     "check:view": "node --test --test-timeout=120000 tools/app/check-view.js"
   },

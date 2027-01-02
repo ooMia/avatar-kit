@@ -677,5 +677,33 @@
     "file": "src/audio/speech.ts",
     "find": "current = undefined;\n      clear();\n      status(typeof",
     "replace": "clear();\n      status(typeof"
+  },
+  {
+    "id": "S5-3a",
+    "rule": "앱 소스와 만든 앱에 Blender 참조가 있으면 거절한다",
+    "file": "tools/boundary/check.js",
+    "find": "TEXT.has(type) && FORBIDDEN.test(readFileSync(path, 'utf8'))",
+    "replace": "false"
+  },
+  {
+    "id": "S5-3b",
+    "rule": "앱 의존성에 Blender용 패키지가 있으면 거절한다",
+    "file": "tools/boundary/check.js",
+    "find": ".filter(([, lines]) => lines.some(line => FORBIDDEN.test(line)))",
+    "replace": ".filter(() => false)"
+  },
+  {
+    "id": "S5-3c",
+    "rule": "만든 앱에 Blender 스크립트나 작업 파일이 있으면 거절한다",
+    "file": "tools/boundary/check.js",
+    "find": "if (BLENDER_FILES.has(type)) return [name + ': Blender file'];",
+    "replace": ""
+  },
+  {
+    "id": "S5-3d",
+    "rule": "만든 앱이 없으면 통과로 보지 않는다",
+    "file": "tools/boundary/check.js",
+    "find": "if (!files.length) return [folder + ': missing'];",
+    "replace": "if (!files.length) return [];"
   }
 ]
