@@ -377,7 +377,8 @@ test('a new voice leaves nothing of the previous one', async t => {
 test('a file that is not sound is explained on the screen', async t => {
   const page = await openTalker(t);
   await speak(page, { name: 'voice.wav', mimeType: 'audio/wav', buffer: Buffer.from('not sound') });
-  await page.waitForFunction(() => document.querySelector('[role=status]').textContent !== '', null, { timeout: 5_000 }).catch(() => {});
+  // "읽는 중"은 중간 상태다. 최종 설명이 나올 때까지 기다린다.
+  await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('재생할 수 없습니다'), null, { timeout: 5_000 }).catch(() => {});
   assert.match(await page.locator('[role=status]').textContent(), /재생할 수 없습니다/);
 });
 
