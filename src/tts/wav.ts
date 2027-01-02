@@ -1,13 +1,13 @@
 /** 완성된 WAV에서 실제 PCM 구간을 찾는다. Windows 음성은 fmt가 18바이트여서 고정 44바이트를 빼면 길이가 틀린다. */
 export function readWav(audio: ArrayBuffer) {
   const bytes = Buffer.from(audio);
-  if (bytes.toString('ascii', 0, 4) !== 'RIFF' || bytes.toString('ascii', 8, 12) !== 'WAVE'
+  if (bytes.toString('latin1', 0, 4) !== 'RIFF' || bytes.toString('latin1', 8, 12) !== 'WAVE'
       || bytes.readUInt32LE(4) + 8 !== bytes.length) throw new Error('invalid WAV');
 
   let sampleRate = 0;
   let stride = 0;
   for (let pos = 12; pos + 8 <= bytes.length;) {
-    const name = bytes.toString('ascii', pos, pos + 4);
+    const name = bytes.toString('latin1', pos, pos + 4);
     const size = bytes.readUInt32LE(pos + 4);
     const start = pos + 8;
     if (start + size > bytes.length) break;

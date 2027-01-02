@@ -61,6 +61,10 @@ function buildApp(t, bytes, probe, env = process.env) {
     writeFileSync(join(root, 'src/probe.js'), PROBE);
   }
   const built = spawnSync(process.execPath, [VITE, 'build'], { cwd: root, env, encoding: 'utf8' });
+  if (env !== process.env) {
+    const log = built.stdout + built.stderr;
+    assert.equal(log.includes(env.TTS_CONTROLLER_TOKEN) || log.includes(env.AVATAR_BFF_PASSWORD), false);
+  }
   assert.equal(built.status, 0, built.stdout + built.stderr);
   return root;
 }
@@ -400,8 +404,8 @@ async function openSpeech(t, backend) {
   if (backend === 'windows_ko') env.TTS_COMMERCIAL_ONLY = 'false';
   const root = buildApp(t, makeModel(), false, { ...process.env, ...env });
   const dist = join(root, 'dist');
-  for (const file of readdirSync(join(dist, 'assets')).filter(name => name.endsWith('.js'))) {
-    const js = readFileSync(join(dist, 'assets', file), 'utf8');
+  for (const file of readdirSync(dist, { recursive: true }).filter(name => /\.(js|html|css)$/.test(name))) {
+    const js = readFileSync(join(dist, file), 'utf8');
     assert.equal([token, password, 'TTS_CONTROLLER_TOKEN', '127.0.0.1:9880', '/v1/synthesize'].some(value => js.includes(value)), false);
   }
   const server = serveApp(dist, env);
@@ -435,6 +439,7 @@ async function openSpeech(t, backend) {
 async function measureSpeech(t, backend) {
   const { page, requests, errors } = await openSpeech(t, backend);
   const number = Number(process.env.S4_SAMPLES ?? 1);
+  assert.equal(Number.isSafeInteger(number) && number >= 1 && number <= 10, true);
   const capture = async name => {
     if (!process.env.S4_CAPTURE) return;
     mkdirSync('reports/s4', { recursive: true });
@@ -458,13 +463,51 @@ async function measureSpeech(t, backend) {
     assert.equal(await page.evaluate(() => window.frames.at(-1).changed), 0);
     if (i === 1) await capture('cancelled');
   }
+  // 중간에 끊지 않은 한 문장도 실제로 끝까지 재생하고 입이 처음 화면으로 돌아오는지 본다.
+  await page.click('[name=speak]');
+  await page.waitForFunction(n => window.sounds.length === n && window.frames.at(-1).changed > 0, number + 1);
+  await page.waitForFunction(() => window.sounds.at(-1).ended);
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed), 0);
+  assert.equal((await row())[4], '—');
+  t.diagnostic(backend + ' | completed | ' + (await row()).join(' '));
   assert.equal(requests.every(r => r.local && !r.leaked), true);
-  assert.equal(requests.filter(r => r.post).length, number);
-  assert.equal(requests.filter(r => r.speech).length, number);
+  assert.equal(requests.filter(r => r.post).length, number + 1);
+  assert.equal(requests.filter(r => r.speech).length, number + 1);
   assert.deepEqual(errors, []);
 }
 
 test('S4 same-origin fixture plays, moves pixels and cancels in Chrome', t => measureSpeech(t, 'fixture'));
+
+test('S4 a delayed decode cannot replay A over B and a 502 closes the rendered mouth', async t => {
+  const { page, requests } = await openSpeech(t, 'fixture');
+  // 실제 디코딩된 A를 붙들어 뒀다가 B가 재생되는 도중에 돌려준다.
+  await page.evaluate(() => {
+    const decode = AudioContext.prototype.decodeAudioData;
+    AudioContext.prototype.decodeAudioData = async function (audio) {
+      AudioContext.prototype.decodeAudioData = decode;
+      const buffer = await decode.call(this, audio);
+      return new Promise(resolve => { window.releaseA = () => resolve(buffer); });
+    };
+  });
+  await page.click('[name=speak]');
+  await page.waitForFunction(() => !!window.releaseA);
+  await page.click('[name=stop]');
+  await page.click('[name=speak]');
+  await page.waitForFunction(() => window.sounds.length === 1 && window.frames.at(-1).changed > 0);
+  await page.evaluate(() => window.releaseA());
+  await page.waitForTimeout(100);
+  assert.deepEqual(await page.evaluate(() => window.sounds.map(s => s.ended)), [false]);
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed > 0), true);
+  await page.route('**/api/speech', route => route.fulfill({ status: 502, body: 'PRIVATE' }));
+  await page.click('[name=speak]');
+  await page.waitForFunction(() => document.querySelector('[role=status]').textContent.includes('502'));
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.frames.at(-1).changed), 0);
+  assert.deepEqual(await page.evaluate(() => window.sounds.map(s => s.ended)), [true]);
+  assert.doesNotMatch(await page.locator('[role=status]').textContent(), /PRIVATE/);
+  assert.equal(requests.filter(r => r.post).length, 3);
+});
 if (process.env.S4_WINDOWS_VOICE === '1') {
   test('S4 temporary Windows Korean voice plays and cancels in Chrome', t => measureSpeech(t, 'windows_ko'));
 }

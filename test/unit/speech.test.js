@@ -36,7 +36,7 @@ function setup() {
     },
   };
   const speech = createSpeech(output, status => statuses.push(status), row => reports.push({ ...row }), request, () => time);
-  return { speech, requests, decoded, started, reports, events, statuses, tick: ms => { time += ms; } };
+  return { speech, output, requests, decoded, started, reports, events, statuses, tick: ms => { time += ms; } };
 }
 
 /** 합성한 소리 대신 지정한 숫자를 내려 준다. A와 B를 바꿔 재생하면 값으로 드러난다. */
@@ -65,6 +65,9 @@ test('cancel invalidates callbacks before abort, stops, clears analysis and clos
   const h = setup();
   await begin(h, 'A');
   assert.equal(h.speech.vowels().aa > 0, true);
+  assert.deepEqual(h.statuses, ['음성을 요청하는 중입니다.']);
+  h.started[0].observe('first', 110);
+  assert.equal(h.statuses.at(-1), '재생 중입니다.');
   const before = h.statuses.length;
   h.requests[0].signal.addEventListener('abort', () => {
     h.started[0].observe('last', 120);
@@ -72,6 +75,8 @@ test('cancel invalidates callbacks before abort, stops, clears analysis and clos
   });
   h.speech.stop();
   h.speech.stop();
+  assert.equal(h.statuses.at(-1), '발화를 취소했습니다.');
+  assert.equal(h.statuses.length, before + 1);
   assert.deepEqual(h.events, ['abort', 'invalidated', 'stop']);
   assert.deepEqual(h.speech.vowels(), closed);
   assert.deepEqual(h.speech.vowels(), closed);
@@ -89,6 +94,7 @@ for (const phase of ['response', 'decode', 'error']) {
     h.speech.stop();
     await begin(h, 'B');
     const before = h.statuses.slice();
+    const reports = h.reports.slice();
     if (phase === 'decode') h.decoded[0]?.resolve(buffer('A'));
     if (phase === 'response') reply(h.requests[0], 3);
     if (phase === 'error') h.requests[0]?.reject(new Error('late'));
@@ -97,6 +103,7 @@ for (const phase of ['response', 'decode', 'error']) {
     await a;
     assert.deepEqual(h.started.map(v => v.buffer.name), ['B']);
     assert.deepEqual(h.statuses, before);
+    assert.deepEqual(h.reports, reports);
     assert.equal(h.speech.vowels().aa > 0, true);
     assert.equal(h.requests[0].signal.aborted, true);
     assert.notEqual(h.requests[0].id, h.requests[1].id);
@@ -108,6 +115,7 @@ test('a late end from playing A and a pending local file cannot reset B', async 
   await begin(h, 'A');
   const pending = Promise.withResolvers();
   const file = h.speech.play({ arrayBuffer: () => pending.promise });
+  assert.equal(h.statuses.at(-1), '파일을 읽는 중입니다.');
   await begin(h, 'B');
   const before = h.statuses.slice();
   pending.resolve(new ArrayBuffer(1));
@@ -120,6 +128,9 @@ test('a late end from playing A and a pending local file cannot reset B', async 
   assert.equal(h.speech.vowels().aa > 0, true);
   h.started[1].observe('last', 600);
   assert.deepEqual(h.speech.vowels(), closed);
+  assert.equal(h.statuses.at(-1), '재생이 끝났습니다.');
+  assert.equal(h.reports.at(-1).cancelToLastMs, null);
+  assert.equal(h.reports.at(-1).firstPlaybackMs, null);
 });
 
 test('observes first WAV byte, first rendered sound and last output under the same id even above 500 ms', async () => {
@@ -128,16 +139,17 @@ test('observes first WAV byte, first rendered sound and last output under the sa
   await flush();
   assert.equal(h.requests.length, 1);
   const { id, resolve } = h.requests[0];
-  const stream = new TransformStream();
-  const writer = stream.writable.getWriter();
-  resolve(new Response(stream.readable, { headers: { 'Content-Type': 'audio/wav', 'X-Utterance-Id': id, 'X-TTS-Backend': 'fixture' } }));
+  assert.equal(id, '1');
+  let writer;
+  const stream = new ReadableStream({ start(controller) { writer = controller; } });
+  resolve(new Response(stream, { headers: { 'Content-Type': 'audio/wav', 'X-Utterance-Id': id, 'X-TTS-Backend': 'fixture' } }));
   await flush();
   h.tick(650);
-  await writer.write(Uint8Array.of(1));
+  writer.enqueue(Uint8Array.of(1));
   await flush();
   h.tick(80);
-  await writer.write(Uint8Array.of(2));
-  await writer.close();
+  writer.enqueue(Uint8Array.of(2));
+  writer.close();
   await flush();
   assert.deepEqual([...new Uint8Array(h.decoded[0].data)], [1, 2]);
   h.decoded[0].resolve(buffer('A'));
@@ -158,14 +170,23 @@ test('the browser sends text to the same origin only and refuses an unrelated re
   assert.deepEqual([req.url, req.method, req.mode, req.redirect], ['/api/speech', 'POST', 'same-origin', 'error']);
   assert.deepEqual(JSON.parse(req.body), { text: '안녕' });
   assert.deepEqual([...new Headers(req.headers).keys()], ['content-type', 'x-utterance-id']);
+  assert.equal(new Headers(req.headers).get('content-type'), 'application/json');
   reply(req, 1, 'fixture', '9999');
   await flush();
   assert.equal(h.decoded.length, 0);
   await task;
   assert.match(h.statuses.at(-1), /502/);
+  for (const [status, type, backend] of [[206, 'audio/wav', 'fixture'], [200, 'text/html', 'fixture'], [200, 'audio/wav', '']]) {
+    const next = h.speech.speak('검사');
+    const { id, resolve } = h.requests.at(-1);
+    resolve(new Response('invalid', { status, headers: { 'Content-Type': type, 'X-TTS-Backend': backend, 'X-Utterance-Id': id } }));
+    await flush();
+    assert.equal(h.decoded.length, 0);
+    await next;
+  }
 });
 
-for (const status of [403, 502]) {
+for (const status of [401, 403, 502]) {
   test(status + ' closes the mouth, reports a safe status and never retries', async () => {
     const h = setup();
     await begin(h, 'A');
@@ -181,3 +202,45 @@ for (const status of [403, 502]) {
     assert.doesNotMatch(h.statuses.at(-1), /비공개/);
   });
 }
+
+test('file playback mixes channels, handles bad files and keeps file events out of TTS measurements', async () => {
+  const h = setup();
+  const file = h.speech.play(new Blob(['wave']));
+  await flush();
+  assert.equal(h.decoded.length, 1);
+  h.decoded[0].resolve({ ...buffer('stereo'), numberOfChannels: 2,
+    getChannelData: channel => new Float32Array(1000).fill(channel ? 0.008 : 0) });
+  await file;
+  assert.equal(h.started.length, 1);
+  h.started[0].observe('first', 300);
+  assert.deepEqual(h.speech.vowels(), closed);
+  h.started[0].observe('last', 400);
+  assert.deepEqual(h.reports, []);
+  assert.equal(h.requests.length, 0);
+  await h.speech.play({ arrayBuffer: async () => { throw new Error('PRIVATE'); } });
+  assert.match(h.statuses.at(-1), /파일은 재생할 수 없습니다/);
+});
+
+test('failure to resume audio cancels an outstanding request without exposing text', async () => {
+  const h = setup();
+  h.output.resume = async () => { throw new Error('PRIVATE'); };
+  await h.speech.speak('테스트');
+  assert.deepEqual(h.events, ['abort']);
+  assert.deepEqual(h.speech.vowels(), closed);
+  assert.doesNotMatch(h.statuses.at(-1), /PRIVATE/);
+});
+
+test('an unmeasured output is not counted as zero or attributed to the next voice', async () => {
+  const h = setup();
+  await begin(h, 'A');
+  assert.equal(h.started.length, 1);
+  h.started[0].stop = () => {};
+  h.speech.stop();
+  await begin(h, 'B');
+  h.started[0].observe('first', 180);
+  h.started[0].observe('last', null);
+  assert.deepEqual(h.reports.at(-1), { id: '1', backend: 'fixture', ttfbMs: 0, firstPlaybackMs: 80, cancelToLastMs: null });
+  h.started[1].observe('first', null);
+  assert.equal(h.reports.at(-1).firstPlaybackMs, null);
+  assert.equal(h.speech.vowels().aa > 0, true);
+});

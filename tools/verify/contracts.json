@@ -635,5 +635,19 @@
     "file": "src/audio/speech.ts",
     "find": "at - cancelled",
     "replace": "at - started"
+  },
+  {
+    "id": "S4-2f",
+    "rule": "브라우저가 진행 중인 요청을 끊으면 컨트롤러로 보낸 HTTP 요청도 중단한다",
+    "file": "src/tts/bff.ts",
+    "find": "if (!res.writableFinished) client.abort();",
+    "replace": ""
+  },
+  {
+    "id": "S4-3d",
+    "rule": "출력의 끝은 무음이 시작되기 전 마지막 0이 아닌 샘플의 프레임으로 기록한다",
+    "file": "src/audio/output-meter.js",
+    "find": "this.last = currentFrame + last;",
+    "replace": "this.last = currentFrame;"
   }
 ]

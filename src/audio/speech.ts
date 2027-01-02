@@ -31,10 +31,10 @@ async function fetchSpeech(request: typeof fetch, text: string, signal: AbortSig
     headers: { 'Content-Type': 'application/json', 'X-Utterance-Id': id },
     body: JSON.stringify({ text }),
   });
-  if (res.status !== 200) throw new Error(String(res.status));
   const backend = res.headers.get('X-TTS-Backend');
-  if (!backend || res.headers.get('X-Utterance-Id') !== id || res.headers.get('Content-Type') !== 'audio/wav') {
-    throw new Error('502');
+  if (res.status !== 200 || !backend || res.headers.get('X-Utterance-Id') !== id || res.headers.get('Content-Type') !== 'audio/wav') {
+    await res.body?.cancel();
+    throw new Error(String(res.status));
   }
   const reader = res.body!.getReader();
   const chunks: Uint8Array[] = [];
@@ -114,7 +114,9 @@ export function createSpeech(output: Playback, status: (text: string) => void, r
         timing.ttfbMs = now() - started;
         report({ ...timing });
       }) : input.arrayBuffer();
-      const [audio] = await Promise.all([load, output.resume()]);
+      // 브라우저가 출력을 허용하지 않으면 진행 중인 합성도 그만둔다.
+      const ready = output.resume().catch(error => { controller.abort(); throw error; });
+      const [audio] = await Promise.all([load, ready]);
       if (current !== id) return;
       const buffer = await output.decode(audio);
       if (current !== id) return;

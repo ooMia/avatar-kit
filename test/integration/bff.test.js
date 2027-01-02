@@ -2,11 +2,12 @@
 // docs/avatar-integration-contract.md, 2027-01-02 조회. allow는 이 시험만의 가정이다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, request as httpRequest } from 'node:http';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 import { createBff } from '../../src/tts/bff.ts';
 import { createBackend } from '../../src/tts/backend.ts';
+import { readWav } from '../../src/tts/wav.ts';
 
 const password = randomBytes(24).toString('hex');
 const token = randomBytes(24).toString('hex');
@@ -29,11 +30,11 @@ function upstream({ engines = [entry()], engine = 'sample', status = 200, type =
     calls.push({
       url, method: init.method, redirect: init.redirect,
       serverAuth: headers.get('Authorization') === 'Bearer ' + token,
-      cookie: headers.has('Cookie'), body: init.body && JSON.parse(init.body),
+      cookie: headers.has('Cookie'), body: init.body && JSON.parse(init.body), mime: headers.get('Content-Type'),
     });
     if (url.endsWith('/api/engines')) return Response.json({ engines });
-    if (status !== 200) return Response.json({ error: { code: 'commercial_use_denied', message: 'PRIVATE' } }, { status });
-    return new Response(body, { headers: { 'Content-Type': type, ...(engine && { 'X-TTS-Engine': engine }) } });
+    if (status >= 400) return Response.json({ error: { code: 'commercial_use_denied', message: 'PRIVATE' } }, { status });
+    return new Response(body, { status, headers: { ...(type && { 'Content-Type': type }), ...(engine && { 'X-TTS-Engine': engine }) } });
   };
   return { calls, request };
 }
@@ -41,7 +42,11 @@ function upstream({ engines = [entry()], engine = 'sample', status = 200, type =
 /** 브라우저 쪽 HTTP 요청도 실제로 보낸다. 함수를 직접 부르면 Origin 누락과 연결 종료를 놓친다. */
 async function serve(t, env = {}, request) {
   const bff = createBff({ AVATAR_BFF_PASSWORD: password, ...env }, request);
-  const server = createServer((req, res) => bff(req, res, () => res.end('page')));
+  const closed = Promise.withResolvers();
+  const server = createServer((req, res) => {
+    res.once('close', () => closed.resolve());
+    return bff(req, res, () => res.end('page'));
+  });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => { server.close(); server.closeAllConnections(); });
@@ -52,16 +57,22 @@ async function serve(t, env = {}, request) {
       if (value === null) fields.delete(name);
       else fields.set(name, value);
     }
-    return fetch(origin + path, { method, signal, headers: fields, body: method === 'POST' ? body : undefined });
+    return fetch(origin + path, { method, signal: signal ?? AbortSignal.timeout(3000), headers: fields, body: method === 'POST' ? body : undefined });
   };
+  send.origin = origin;
+  send.closed = closed.promise;
   return send;
 }
 
 test('only the authenticated local origin can reach speech, without CORS opt-in', async t => {
   const fake = upstream();
   const send = await serve(t, controller, fake.request);
-  for (const headers of [{ Authorization: null }, { Authorization: 'Basic invalid' }]) {
-    assert.equal((await send({ headers })).status, 401);
+  const wrong = 'Basic ' + Buffer.from('avatar:' + randomBytes(24).toString('hex')).toString('base64');
+  for (const headers of [{ Authorization: null }, { Authorization: 'Basic invalid' }, { Authorization: wrong }]) {
+    const res = await send({ headers });
+    assert.equal(res.status, 401);
+    assert.equal(res.headers.get('Content-Type'), 'application/json');
+    assert.equal((await res.json()).error.code, 'authentication_required');
   }
   const home = await send({ path: '/', method: 'GET', headers: { Origin: null, Authorization: null } });
   assert.equal(home.status, 401);
@@ -70,32 +81,53 @@ test('only the authenticated local origin can reach speech, without CORS opt-in'
   for (const Origin of [null, 'null', 'https://example.org', 'http://127.0.0.1:1']) {
     const res = await send({ headers: { Origin } });
     assert.equal(res.status, 403);
+    assert.equal((await res.json()).error.code, 'origin_denied');
     assert.equal(res.headers.has('access-control-allow-origin'), false);
   }
+  assert.equal((await send({ path: '/', method: 'GET', headers: { Origin: 'https://example.org' } })).status, 403);
+  const forged = httpRequest(send.origin + '/api/speech', { method: 'POST', headers: { Host: 'example.org', Origin: send.origin, Authorization: auth } });
+  forged.end();
+  const [res] = await once(forged, 'response');
+  res.resume();
+  assert.equal(res.statusCode, 403);
   assert.equal((await send({ method: 'OPTIONS' })).status, 405);
-  assert.equal((await send({ method: 'GET' })).status, 405);
+  assert.equal((await (await send({ method: 'GET' })).json()).error.code, 'post_required');
   assert.equal(fake.calls.length, 0);
 });
 
 test('refuses absent credentials and unrecognised backends instead of starting open', () => {
-  for (const env of [{}, { AVATAR_BFF_PASSWORD: '' }, { AVATAR_BFF_PASSWORD: password, TTS_BACKEND: 'oops' },
-    { ...controller, AVATAR_BFF_PASSWORD: password, TTS_CONTROLLER_TOKEN: '' }]) {
-    assert.throws(() => createBff(env));
-  }
+  assert.throws(() => createBff({}), /AVATAR_BFF_PASSWORD/);
+  assert.throws(() => createBff({ AVATAR_BFF_PASSWORD: '' }), /AVATAR_BFF_PASSWORD/);
+  assert.throws(() => createBff({ AVATAR_BFF_PASSWORD: '   ' }), /AVATAR_BFF_PASSWORD/);
+  assert.throws(() => createBff({ AVATAR_BFF_PASSWORD: password, TTS_BACKEND: 'oops' }), /TTS_BACKEND/);
+  assert.throws(() => createBackend({ ...controller, TTS_CONTROLLER_TOKEN: '' }), /TTS_CONTROLLER_TOKEN/);
+  assert.throws(() => createBackend({ ...controller, TTS_ENGINE: '' }), /TTS_ENGINE/);
+  assert.throws(() => createBff({ ...controller, AVATAR_BFF_PASSWORD: token }), /AVATAR_BFF_PASSWORD/);
 });
 
 test('rejects invalid input, oversized text and client selection of engine or options before synthesis', async t => {
   const fake = upstream();
   const send = await serve(t, controller, fake.request);
-  for (const body of ['{', 'null', '{}', '{"text":5}', '{"text":" "}', '{"text":"hi","engine":"other"}',
-    '{"text":"hi","options":{}}', '{"text":"hi","emotionTag":"happy"}']) {
-    assert.equal((await send({ body })).status, 400);
+  const rejected = async (opts, status, code) => {
+    const res = await send(opts);
+    assert.equal(res.status, status);
+    assert.equal((await res.json()).error.code, code);
+  };
+  const broken = Buffer.from('{"text":"a"}');
+  broken[9] = 255;
+  for (const body of ['{', broken]) await rejected({ body }, 400, 'invalid_json');
+  for (const body of ['null', '{}', '{"text":5}', '{"text":" "}']) await rejected({ body }, 400, 'invalid_text');
+  for (const body of ['{"text":"hi","engine":"other"}', '{"text":"hi","options":{}}', '{"text":"hi","emotionTag":"happy"}']) {
+    await rejected({ body }, 400, 'unknown_field');
   }
-  for (const id of [null, '0', 'not-an-id']) assert.equal((await send({ headers: { 'X-Utterance-Id': id } })).status, 400);
-  assert.equal((await send({ headers: { 'Content-Type': 'text/plain' } })).status, 415);
-  assert.equal((await send({ body: JSON.stringify({ text: 'a'.repeat(501) }) })).status, 413);
-  assert.equal((await send({ body: 'a'.repeat(5000) })).status, 413);
+  for (const id of [null, '0', '01', '3x', '12345678901234567']) await rejected({ headers: { 'X-Utterance-Id': id } }, 400, 'invalid_id');
+  for (const type of ['text/plain', null]) await rejected({ headers: { 'Content-Type': type }, body: wav() }, 415, 'json_required');
+  await rejected({ body: JSON.stringify({ text: 'a'.repeat(501) }) }, 413, 'too_large');
+  await rejected({ body: 'a'.repeat(4097) }, 413, 'too_large');
   assert.equal(fake.calls.length, 0);
+  const exact = JSON.stringify({ text: 'a'.repeat(500) }).padEnd(4096);
+  const headers = { 'Content-Type': 'Application/JSON ; charset=utf-8', 'X-Utterance-Id': '1' };
+  assert.equal((await send({ body: exact, headers })).status, 200);
 });
 
 test('the allow fixture alone returns a deterministic tone and WAV measurements', async t => {
@@ -111,22 +143,27 @@ test('the allow fixture alone returns a deterministic tone and WAV measurements'
   assert.equal(sound.durationSec, 2);
   assert.equal(bytes.equals(Buffer.from(sound.audio)), true);
   assert.equal(bytes.readInt16LE(46) !== 0, true);
+  assert.equal(bytes.readInt16LE(44 + 30 * 2), 4000);
+  assert.equal(bytes.readInt16LE(44 + 90 * 2), -4000);
 });
 
 test('BFF pins the controller, authorizes server-side and sends only text and engine', async t => {
-  const fake = upstream();
-  const send = await serve(t, controller, fake.request);
+  const fake = upstream({ type: 'Audio/Wav ; codecs=1', engines: [{ engine_id: 'unrelated' }, entry()] });
+  const send = await serve(t, { ...controller, TTS_ALLOWED_ENGINES: 'other, sample' }, fake.request);
   const res = await send({ headers: { Cookie: 'ignored', 'X-TTS-Engine': 'other' } });
   assert.equal(res.status, 200);
   assert.deepEqual(fake.calls, [
-    { url: 'http://127.0.0.1:9880/api/engines', method: 'GET', redirect: 'error', serverAuth: true, cookie: false, body: undefined },
-    { url: 'http://127.0.0.1:9880/v1/synthesize', method: 'POST', redirect: 'error', serverAuth: true, cookie: false, body: { text: '안녕하세요', engine: 'sample' } },
+    { url: 'http://127.0.0.1:9880/api/engines', method: 'GET', redirect: 'error', serverAuth: true, cookie: false, body: undefined, mime: 'application/json' },
+    { url: 'http://127.0.0.1:9880/v1/synthesize', method: 'POST', redirect: 'error', serverAuth: true, cookie: false, body: { text: '안녕하세요', engine: 'sample' }, mime: 'application/json' },
   ]);
   assert.equal(res.headers.get('X-Utterance-Id'), '42');
   assert.equal(res.headers.get('X-TTS-Engine'), 'sample');
   assert.equal(res.headers.get('X-TTS-Backend'), 'controller');
   assert.equal(res.headers.get('content-type'), 'audio/wav');
   assert.match(res.headers.get('cache-control'), /no-store/);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.equal(res.headers.get('content-security-policy'), "connect-src 'self' blob: data:; form-action 'none'; base-uri 'none'");
   assert.equal(JSON.stringify([...res.headers]).includes(token), false);
   assert.equal(wav().equals(Buffer.from(await res.arrayBuffer())), true);
 });
@@ -147,17 +184,32 @@ test('commercial mode defaults closed for missing, unknown, duplicate and unlist
     assert.equal((await send()).status, 403);
     assert.equal(fake.calls.length, 0);
   }
-});
-
-test('the temporary Korean voice stays blocked by default and on malformed flags', async t => {
-  for (const flag of [undefined, 'true', 'False', '0']) {
-    const send = await serve(t, { TTS_BACKEND: 'windows_ko', TTS_COMMERCIAL_ONLY: flag, TTS_ALLOWED_ENGINES: 'windows_ko' });
+  for (const engine of ['fixture', 'controller']) {
+    const fake = upstream({ engines: [{ ...entry(), engine_id: engine }], engine });
+    const send = await serve(t, { ...controller, TTS_ENGINE: engine, TTS_ALLOWED_ENGINES: undefined }, fake.request);
     assert.equal((await send()).status, 403);
+    assert.equal(fake.calls.length, 0);
   }
 });
 
+test('the temporary Korean voice stays blocked by default and on malformed flags', async t => {
+  for (const flag of [undefined, 'true', 'False', '0', '']) {
+    const send = await serve(t, { TTS_BACKEND: 'windows_ko', TTS_COMMERCIAL_ONLY: flag, TTS_ALLOWED_ENGINES: 'windows_ko' });
+    assert.equal((await send()).status, 403);
+  }
+  const signal = new AbortController().signal;
+  const calls = [];
+  const dev = createBackend({ TTS_BACKEND: 'windows_ko', TTS_COMMERCIAL_ONLY: 'false' }, undefined, async (text, received) => {
+    calls.push([text, received === signal]);
+    return wav();
+  });
+  const result = await dev.synthesize({ text: '문장', voiceId: dev.engine, signal });
+  assert.deepEqual(calls, [['문장', true]]);
+  assert.equal(result.durationSec, 1 / 24000);
+});
+
 test('missing or wrong engine, wrong MIME, invalid WAV or partial response releases no audio', async t => {
-  for (const options of [{ engine: '' }, { engine: 'other' }, { type: 'text/plain' }, { body: 'PRIVATE' }, { status: 206 }]) {
+  for (const options of [{ engine: '' }, { engine: 'other' }, { type: null }, { type: 'text/plain' }, { body: 'PRIVATE' }, { status: 206 }]) {
     const fake = upstream(options);
     const send = await serve(t, controller, fake.request);
     const res = await send();
@@ -187,18 +239,86 @@ test('403 and 502 do not trigger retries or reflect a private upstream message',
 test('closing the browser request aborts the in-flight controller call', async t => {
   const ready = Promise.withResolvers();
   const stopped = Promise.withResolvers();
-  const send = await serve(t, controller, (url, { signal }) => {
-    if (url.endsWith('/api/engines')) return Response.json({ engines: [entry()] });
-    signal.addEventListener('abort', () => stopped.resolve(true));
-    ready.resolve(true);
-    return stopped.promise.then(() => new Response());
+  // 실제 컨트롤러 포트는 건드리지 않는다. 합성 요청을 받은 뒤 소켓이 먼저 닫히는지 본다.
+  const mock = createServer((req, res) => {
+    if (req.url === '/api/engines') return res.end(JSON.stringify({ engines: [entry()] }));
+    req.resume();
+    res.on('close', () => stopped.resolve(!res.writableFinished));
+    ready.resolve(req.url === '/v1/synthesize' && req.method === 'POST');
+  });
+  mock.listen(0, '127.0.0.1');
+  await once(mock, 'listening');
+  t.after(() => { mock.close(); mock.closeAllConnections(); });
+  let upstreamSignal;
+  const send = await serve(t, controller, (url, init) => {
+    upstreamSignal = init.signal;
+    return fetch('http://127.0.0.1:' + mock.address().port + new URL(url).pathname, init);
   });
   const client = new AbortController();
   const done = send({ signal: client.signal }).then(() => false, () => false);
-  assert.equal(await Promise.race([ready.promise, done]), true);
+  const waiting = await Promise.race([ready.promise, done]);
   client.abort();
-  const timer = setTimeout(() => stopped.resolve(false), 1500);
+  assert.equal(waiting, true);
+  await send.closed;
+  assert.equal(upstreamSignal?.aborted, true);
   assert.equal(await stopped.promise, true);
-  clearTimeout(timer);
   await done;
+});
+
+test('a late catalog or WAV cannot complete a cancelled synthesis or switch voices', async () => {
+  for (const phase of ['before', 'catalog', 'audio']) {
+    const abort = new AbortController();
+    const fake = upstream();
+    const adapter = createBackend(controller, async (url, init) => {
+      const response = await fake.request(url, init);
+      if (phase === (init.method === 'GET' ? 'catalog' : 'audio')) abort.abort();
+      return response;
+    });
+    if (phase === 'before') abort.abort();
+    await assert.rejects(adapter.synthesize({ text: '가', voiceId: 'sample', signal: abort.signal }), { name: 'AbortError' });
+    assert.equal(fake.calls.length, ['before', 'catalog', 'audio'].indexOf(phase));
+  }
+  const fake = upstream();
+  const adapter = createBackend(controller, fake.request);
+  await assert.rejects(adapter.synthesize({ text: '가', voiceId: 'other', signal: new AbortController().signal }));
+  assert.equal(fake.calls.length, 0);
+});
+
+test('catalog failure and excess bytes cannot be mistaken for an approved deployment', async () => {
+  const catalog = JSON.stringify({ engines: [entry()] });
+  for (const [length, status, result] of [[1048576, 200, 'ok'], [1048577, 200, 'oversized response'], [200, 500, 'catalog unavailable']]) {
+    const fake = upstream();
+    const adapter = createBackend(controller, (url, init) => init.method === 'GET'
+      ? new Response(catalog.padEnd(length), { status }) : fake.request(url, init));
+    const input = { text: '가', voiceId: 'sample', signal: new AbortController().signal };
+    const outcome = await adapter.synthesize(input).then(() => 'ok', error => error.message);
+    assert.equal(outcome, result);
+    assert.equal(fake.calls.length, result === 'ok' ? 1 : 0);
+  }
+});
+
+// https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/ns-mmeapi-waveformatex
+// Win32 WAVEFORMATEX, 2027-01-02 조회. Windows 출력의 fmt 길이는 18이다.
+test('PCM16 checks chunk bounds, format and padding before reporting duration', () => {
+  const parse = bytes => readWav(Uint8Array.from(bytes).buffer);
+  const stereo = wav();
+  stereo.writeUInt16LE(2, 22);
+  stereo.writeUInt16LE(4, 32);
+  stereo.writeUInt32LE(96000, 28);
+  stereo.writeUInt32LE(4, 40);
+  const extended = Buffer.concat([stereo.subarray(0, 36), Buffer.alloc(2), Buffer.from('4a554e4b010000000000', 'hex'), stereo.subarray(36), Buffer.alloc(2)]);
+  extended.writeUInt32LE(18, 16);
+  extended.writeUInt32LE(extended.length - 8, 4);
+  assert.equal(parse(extended).durationSec, 1 / 24000);
+  for (const [offset, value] of [[0, 210], [4, 37], [8, 0], [20, 3], [22, 2], [24, 1], [28, 1], [32, 4], [34, 8], [36, 0], [40, 1], [40, 4]]) {
+    const broken = wav();
+    broken[offset] = value;
+    assert.throws(() => parse(broken), offset < 12 ? /invalid WAV/ : /expected PCM16/);
+  }
+  const silentRate = wav();
+  silentRate.fill(0, 24, 32);
+  assert.throws(() => parse(silentRate), /expected PCM16/);
+  const shortFormat = wav();
+  shortFormat.writeUInt32LE(15, 16);
+  assert.throws(() => parse(shortFormat), /expected PCM16/);
 });

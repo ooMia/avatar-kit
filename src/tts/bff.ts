@@ -49,13 +49,16 @@ async function readText(req: IncomingMessage, res: ServerResponse) {
 
 /** 화면과 합성 경로 모두 같은 인증으로 보호한다. 요청 연결이 닫히면 합성 중에도 즉시 신호를 보낸다. */
 export function createBff(env: NodeJS.ProcessEnv, request = fetch) {
-  if (!env.AVATAR_BFF_PASSWORD) throw new Error('AVATAR_BFF_PASSWORD required');
+  if (!env.AVATAR_BFF_PASSWORD?.trim() || env.AVATAR_BFF_PASSWORD === env.TTS_CONTROLLER_TOKEN) {
+    throw new Error('distinct AVATAR_BFF_PASSWORD required');
+  }
   const expected = Buffer.from('Basic ' + Buffer.from('avatar:' + env.AVATAR_BFF_PASSWORD).toString('base64'));
   const backend = createBackend(env, request);
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Content-Security-Policy', "connect-src 'self' blob: data:; form-action 'none'; base-uri 'none'");
     if (!authenticate(req, res, expected)) return;
     if (req.url !== '/api/speech') return next();
     if (req.method !== 'POST') return fail(res, 405, 'post_required');
