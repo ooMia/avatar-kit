@@ -82,7 +82,7 @@ export function createBackend(env: NodeJS.ProcessEnv, request = fetch, korean = 
   // 같은 이름의 엔진이라도 컨트롤러에는 로컬 시험용 허가를 물려주지 않는다.
   const defaults = name === 'controller' ? [] : [name];
   const allowed = env.TTS_ALLOWED_ENGINES?.split(',').map(id => id.trim()) ?? defaults;
-  const commercialOnly = env.TTS_COMMERCIAL_ONLY !== 'false';
+  const commercialOnly = env.NODE_ENV === 'production' || env.TTS_COMMERCIAL_ONLY !== 'false';
   const send = name === 'controller' ? controller(env.TTS_CONTROLLER_TOKEN ?? '', request) : local(korean);
   return {
     name, engine,

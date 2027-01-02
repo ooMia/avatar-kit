@@ -22,6 +22,11 @@ function showTiming(row: Timing) {
     if (table.rows.length > 5) table.deleteRow(-1);
   }
   const label = row.backend === 'fixture' ? '시험음' : row.backend === 'windows_ko' ? 'Windows 개발용' : '컨트롤러';
+  if (row.backend !== 'fixture') {
+    document.querySelector('#voice-note')!.textContent = row.backend === 'windows_ko'
+      ? 'Windows 한국어 음성은 개발 전용입니다. 상업 이용 권리는 확인하지 않았습니다.'
+      : '서버에서 선택한 엔진으로 합성합니다.';
+  }
   const ms = (value: number | null) => value === null ? '—' : value.toFixed(1);
   line.replaceChildren();
   for (const cell of [row.id, label, ms(row.ttfbMs), ms(row.firstPlaybackMs), ms(row.cancelToLastMs)]) {

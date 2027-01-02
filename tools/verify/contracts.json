@@ -649,5 +649,19 @@
     "file": "src/audio/output-meter.js",
     "find": "this.last = currentFrame + last;",
     "replace": "this.last = currentFrame;"
+  },
+  {
+    "id": "S4-1h",
+    "rule": "운영 환경에서는 설정값과 관계없이 임시 한국어 음성을 거절한다",
+    "file": "src/tts/backend.ts",
+    "find": "env.NODE_ENV === 'production' || ",
+    "replace": ""
+  },
+  {
+    "id": "S4-1i",
+    "rule": "인증한 사용자에게도 빌드한 화면 파일만 내려보낸다",
+    "file": "tools/app/serve.js",
+    "find": "|| /^assets\\/[^/]+\\.(js|css|vrm|glb)$/i.test(name))",
+    "replace": "|| true)"
   }
 ]

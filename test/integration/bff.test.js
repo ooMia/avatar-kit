@@ -4,10 +4,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, request as httpRequest } from 'node:http';
 import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createBff } from '../../src/tts/bff.ts';
 import { createBackend } from '../../src/tts/backend.ts';
 import { readWav } from '../../src/tts/wav.ts';
+import { serveApp } from '../../tools/app/serve.js';
 
 const password = randomBytes(24).toString('hex');
 const token = randomBytes(24).toString('hex');
@@ -206,6 +210,10 @@ test('the temporary Korean voice stays blocked by default and on malformed flags
   const result = await dev.synthesize({ text: '문장', voiceId: dev.engine, signal });
   assert.deepEqual(calls, [['문장', true]]);
   assert.equal(result.durationSec, 1 / 24000);
+  const production = createBackend({
+    NODE_ENV: 'production', TTS_BACKEND: 'windows_ko', TTS_COMMERCIAL_ONLY: 'false',
+  }, undefined, async () => wav());
+  await assert.rejects(production.synthesize({ text: '문장', voiceId: production.engine, signal }));
 });
 
 test('missing or wrong engine, wrong MIME, invalid WAV or partial response releases no audio', async t => {
@@ -321,4 +329,22 @@ test('PCM16 checks chunk bounds, format and padding before reporting duration', 
   const shortFormat = wav();
   shortFormat.writeUInt32LE(15, 16);
   assert.throws(() => parse(shortFormat), /expected PCM16/);
+});
+
+test('the app server hands out only built page files, even to an authenticated user', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'serve-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const built = ['index.html', 'assets/app.js', 'assets/app.css', 'assets/model.vrm', 'licenses/NOTICE.txt', 'licenses/credits.json'];
+  const other = ['.env', 'avatar.config.json', 'licenses.manifest.json', 'local/model.vrm', 'assets/notes.txt', 'assets/local/model.vrm'];
+  for (const name of [...built, ...other]) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), name);
+  }
+  const server = serveApp(root, { AVATAR_BFF_PASSWORD: password });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => { server.close(); server.closeAllConnections(); });
+  const get = name => fetch('http://127.0.0.1:' + server.address().port + '/' + name, { headers: { Authorization: auth } });
+  for (const name of built) assert.equal((await get(name)).status, 200, name);
+  for (const name of other) assert.equal((await get(name)).status, 404, name);
 });

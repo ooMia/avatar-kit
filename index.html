@@ -15,7 +15,9 @@
     button { padding: 8px 16px; font: inherit; cursor: pointer; border: 1px solid #cad4de; border-radius: 6px; background: white; color: inherit; }
     button[type=submit] { background: #124f78; color: white; border-color: #124f78; }
     button:hover { box-shadow: 0 0 0 2px #9bc7e4; }
-    input[type=file] { max-width: 70%; }
+    .file { display: flex; align-items: center; gap: 10px; border-top: 1px solid #d7e0e8; padding-top: 16px; }
+    .file label { display: flex; gap: 8px; align-items: center; flex: 1; min-width: 0; white-space: nowrap; }
+    input[type=file] { min-width: 0; }
     details, .file { margin: 1rem 0; }
     summary { cursor: pointer; }
     details label { display: block; }
@@ -25,6 +27,7 @@
     th, td { border-bottom: 1px solid #d7e0e8; padding: 6px 2px; }
     caption { text-align: left; margin-bottom: 4px; font-weight: bold; }
     small, a { color: #495e70; }
+    small { display: block; margin-top: 8px; }
     @media (min-width: 900px) {
       body { display: grid; grid-template-columns: minmax(0, 1fr) 440px; }
       canvas { position: sticky; top: 0; height: 100vh; }
@@ -40,7 +43,7 @@
     <button type="submit" name="speak">말하기</button>
     <button type="button" name="stop">멈추기</button>
     <p role="status">아바타를 불러오는 중입니다.</p>
-    <small>기본 설정에서는 문장 대신 2초 시험음이 나옵니다.</small>
+    <small id="voice-note">기본 설정에서는 문장 대신 2초 시험음이 나옵니다.</small>
     <div class="file">
       <label>음성 파일 <input type="file" name="voice" accept="audio/*"></label>
       <button type="button" name="play">재생</button>
@@ -67,7 +70,7 @@
   </form>
   <table>
     <caption>최근 발화 · 밀리초</caption>
-    <thead><tr><th>번호</th><th>음성</th><th>첫 바이트</th><th>첫 재생</th><th>취소 후 잔음</th></tr></thead>
+    <thead><tr><th>번호</th><th>음성</th><th>첫 바이트</th><th>첫 재생</th><th>취소 후 출력</th></tr></thead>
     <tbody></tbody>
   </table>
   <small>— 측정값 없음 · 500ms는 관찰 기준입니다.</small>
