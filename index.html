@@ -3,22 +3,48 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width">
+  <link rel="icon" href="data:,">
   <title>Avatar Kit</title>
   <style>
-    body { margin: 0; font-family: system-ui, sans-serif; }
-    canvas { display: block; width: 100%; height: 70vh; }
-    form { margin: 1rem; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1d3042; }
+    canvas { display: block; width: 100%; height: 60vh; background: #e8ecf0; }
+    main { padding: clamp(16px, 3vw, 32px); min-width: 0; }
+    h1 { font-size: 1.3rem; margin: 0 0 1.2rem; }
+    textarea { display: block; width: 100%; resize: vertical; font: inherit; padding: 10px; margin: 6px 0 12px; border: 1px solid #9bacbd; border-radius: 6px; }
+    button { padding: 8px 16px; font: inherit; cursor: pointer; border: 1px solid #cad4de; border-radius: 6px; background: white; color: inherit; }
+    button[type=submit] { background: #124f78; color: white; border-color: #124f78; }
+    button:hover { box-shadow: 0 0 0 2px #9bc7e4; }
+    input[type=file] { max-width: 70%; }
+    details, .file { margin: 1rem 0; }
+    summary { cursor: pointer; }
     details label { display: block; }
-    p { margin: 1rem; white-space: pre-line; }
+    p { white-space: pre-line; }
+    [role=status] { min-height: 1.5em; color: #124f78; }
+    table { width: 100%; border-collapse: collapse; text-align: right; font-variant-numeric: tabular-nums; font-size: 13px; }
+    th, td { border-bottom: 1px solid #d7e0e8; padding: 6px 2px; }
+    caption { text-align: left; margin-bottom: 4px; font-weight: bold; }
+    small, a { color: #495e70; }
+    @media (min-width: 900px) {
+      body { display: grid; grid-template-columns: minmax(0, 1fr) 440px; }
+      canvas { position: sticky; top: 0; height: 100vh; }
+    }
   </style>
 </head>
 <body>
   <canvas aria-label="아바타 화면"></canvas>
-  <p role="status">아바타를 불러오는 중입니다.</p>
+  <main>
+  <h1>Avatar Kit · 음성 제어</h1>
   <form>
-    <label>음성 파일 <input type="file" name="voice" accept="audio/*"></label>
-    <button type="button" name="play">재생</button>
+    <label>말할 문장<textarea maxlength="500" rows="3" placeholder="한국어 문장을 입력하세요."></textarea></label>
+    <button type="submit" name="speak">말하기</button>
     <button type="button" name="stop">멈추기</button>
+    <p role="status">아바타를 불러오는 중입니다.</p>
+    <small>기본 설정에서는 문장 대신 2초 시험음이 나옵니다.</small>
+    <div class="file">
+      <label>음성 파일 <input type="file" name="voice" accept="audio/*"></label>
+      <button type="button" name="play">재생</button>
+    </div>
     <details>
       <summary>직접 움직여 보기</summary>
       <label>끄덕이기 <input type="range" name="pitch" min="-0.7" max="0.7" step="0.01" value="0"></label>
@@ -39,7 +65,14 @@
       <button type="reset">처음으로</button>
     </details>
   </form>
+  <table>
+    <caption>최근 발화 · 밀리초</caption>
+    <thead><tr><th>번호</th><th>음성</th><th>첫 바이트</th><th>첫 재생</th><th>취소 후 잔음</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <small>— 측정값 없음 · 500ms는 관찰 기준입니다.</small>
   <p><a href="/licenses/NOTICE.txt">사용한 에셋의 저작자 고지</a></p>
+  </main>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>
