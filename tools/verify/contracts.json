@@ -663,5 +663,19 @@
     "file": "tools/app/serve.js",
     "find": "|| /^assets\\/[^/]+\\.(js|css|vrm|glb)$/i.test(name))",
     "replace": "|| true)"
+  },
+  {
+    "id": "S4-2g",
+    "rule": "재생이 끝난 뒤 멈춰도 끝났다는 상태를 취소로 바꾸지 않는다",
+    "file": "src/audio/speech.ts",
+    "find": "current = undefined;\n        clear();",
+    "replace": "clear();"
+  },
+  {
+    "id": "S4-2h",
+    "rule": "발화가 실패한 뒤 멈춰도 오류 상태를 취소로 바꾸지 않는다",
+    "file": "src/audio/speech.ts",
+    "find": "current = undefined;\n      clear();\n      status(typeof",
+    "replace": "clear();\n      status(typeof"
   }
 ]

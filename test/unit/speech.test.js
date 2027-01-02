@@ -244,3 +244,17 @@ test('an unmeasured output is not counted as zero or attributed to the next voic
   assert.equal(h.reports.at(-1).firstPlaybackMs, null);
   assert.equal(h.speech.vowels().aa > 0, true);
 });
+
+test('stopping after an utterance already ended or failed leaves its status on screen', async () => {
+  const h = setup();
+  await begin(h, 'A');
+  h.started[0].observe('last', 200);
+  h.speech.stop();
+  assert.equal(h.statuses.at(-1), '재생이 끝났습니다.');
+  const next = h.speech.speak('B');
+  await flush();
+  h.requests[1].resolve(new Response('', { status: 502 }));
+  await next;
+  h.speech.stop();
+  assert.match(h.statuses.at(-1), /502/);
+});
